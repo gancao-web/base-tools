@@ -126,6 +126,10 @@ chatTask?.abort();
 - `onMessage?: MessageCallback` - 接收解析后的 SSE 消息
 - `responseType?: 'text' | 'arraybuffer'` - 原生请求在 `enableChunked: true` 且未指定时，自动使用 `'arraybuffer'`；显式配置优先，普通请求沿用宿主默认值。H5 流式路径直接读取 Fetch 字节流，无需配置此项。
 
+普通请求指定 `responseType: 'arraybuffer'` 时，HTTP 成功直接返回原始字节，不要求业务成功码，也不按 `resKey` 提取。工具库结合响应头及少量前缀探测 JSON，识别到符合已配置业务协议的错误时沿用原有提示、拒绝及登录失效处理，不要求存在消息字段；包含业务成功码的 JSON 文件仍保留原始字节。非 2xx 的二进制请求始终失败。合法 JSON 文件若与业务错误完全同形，仍需由服务端契约区分。
+
+二进制缓存额外区分请求方法、鉴权等请求头及响应类型，命中后仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
+
 ## 返回值
 
 `RequestTask` 保留 `UniApp.RequestTask` 的原生能力，并提供 `complete()`、`fail(error, businessCode?)` 以控制流式请求。普通请求调用这两个方法时无效果。

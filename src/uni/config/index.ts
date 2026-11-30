@@ -70,7 +70,6 @@ export type AppConfig = {
    * @example
    * setBaseToolsConfig({
    *   //...
-   *   // 优先处理错误日志，避免请求及其他工具函数的错误被归为普通日志。
    *   log(level, data) {
    *     if (level === 'error') {
    *       sendLog('error', data);
