@@ -1,6 +1,7 @@
 import { isPlainObject } from 'es-toolkit';
 import { startTimer, type Timer } from '../../ts/time';
 import { createLogSnapshot } from '../../shared/network/logSnapshot';
+import { resolveArrayBufferResponse } from '../../shared/network/arrayBufferResponse';
 import { getBaseToolsConfig } from '../config';
 import { toLogin } from '../router';
 import { getPlatformUni } from '../system';
@@ -124,7 +125,10 @@ type RequestLogConfig = {
 };
 
 /** 请求缓存 */
-const requestCache = new Map<string, { res: unknown; expire: number }>();
+const requestCache = new Map<
+  string,
+  { res: unknown; expire: number; header?: Record<string, unknown> }
+>();
 
 /**
  * 基础请求 (返回promise和task对象)
@@ -312,12 +316,80 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         method: config.method || 'GET',
       };
       const isCache = !enableChunked && cacheTime && cacheTime > 0;
-      const cacheKey = isCache ? JSON.stringify({ url: fillUrl, data: fillData }) : '';
+      const isArrayBuffer = nativeConfig.responseType === 'arraybuffer';
+      // 二进制缓存不能与同地址 JSON 请求或其他用户、方法的请求混用。
+      const cacheKey = isCache
+        ? JSON.stringify(
+            isArrayBuffer
+              ? {
+                  url: fillUrl,
+                  data: fillData,
+                  method: config.method || 'GET',
+                  header: fillHeader,
+                  responseType: nativeConfig.responseType,
+                  dataType: nativeConfig.dataType,
+                }
+              : { url: fillUrl, data: fillData },
+          )
+        : '';
+      const completeResponse = (
+        response: unknown,
+        fromCache = false,
+        binaryHeader = responseHeader,
+      ) => {
+        const binary = isArrayBuffer
+          ? resolveArrayBufferResponse(response, config, binaryHeader, httpStatus)
+          : undefined;
+        const res = binary ? binary.res : response;
+        businessCode = binary ? binary.businessCode : getResponseValue(res, codeKey);
+        const scode = successKey ? getResponseValue(res, successKey) : businessCode;
+        const msg = binary ? binary.msg : String(getResponseValue(res, msgKey) ?? '');
+        const isSuccess = binary ? binary.success : successCode.includes(scode as string | number);
+        const isRelogin = binary
+          ? binary.isRelogin
+          : reloginCode.includes(businessCode as string | number);
+        const result = isSuccess
+          ? ((binary ? res : getResponseResult(res, resKey)) as T)
+          : undefined;
+        if (isSuccess && isCache && !fromCache)
+          requestCache.set(cacheKey, {
+            res,
+            expire: Date.now() + cacheTime,
+            ...(binary ? { header: binaryHeader } : {}),
+          });
+        finish(
+          {
+            status: binary?.httpFailed ? 'fail' : 'success',
+            success: isSuccess,
+            res,
+            ...(fromCache ? { fromCache: true } : {}),
+            ...(binary?.error ? { e: binary.error } : {}),
+            ...(!isSuccess && {
+              failureStage: binary?.httpFailed ? ('http' as const) : ('business' as const),
+              failureCode: binary?.httpFailed
+                ? ('http_failed' as const)
+                : isRelogin
+                  ? ('login_required' as const)
+                  : ('business_failed' as const),
+            }),
+          },
+          result,
+        );
+        if (showLoading && !fromCache) runRequestEffect(() => uni.hideLoading());
+        if (!isSuccess) {
+          if (isRelogin) runRequestEffect(() => toLogin());
+          else if (toastError && (msg || !binary)) runRequestEffect(() => toast(msg, 2000));
+        }
+      };
       if (isCache) {
         const cached = requestCache.get(cacheKey);
         if (cached && cached.expire > Date.now()) {
           const { res } = cached;
           try {
+            if (isArrayBuffer) {
+              completeResponse(res, true, cached.header);
+              return;
+            }
             const result = getResponseResult(res, resKey) as T;
             businessCode = getResponseValue(res, codeKey);
             finish({ status: 'success', success: true, fromCache: true, res }, result);
@@ -533,7 +605,8 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           httpTimer?.end();
           clearTimeout(streamTimeoutId);
           httpStatus = xhr.statusCode;
-          if (captureLog || enableChunked) responseHeader = { ...responseHeader, ...xhr.header };
+          if (captureLog || enableChunked || isArrayBuffer)
+            responseHeader = { ...responseHeader, ...xhr.header };
           if (enableChunked && rejectedStream()) {
             // 分块请求结束时，宿主可能仅返回空缓冲区占位，正文仍需使用已收集的分块。
             const hasBody = xhr.data instanceof ArrayBuffer ? xhr.data.byteLength > 0 : !!xhr.data;
@@ -573,22 +646,11 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           }
           // 转换失败时保留宿主返回的正文；成功后再替换为转换结果。
           let res = xhr.data;
-          let result: unknown;
-          let msg: string;
-          let isSuccess: boolean;
-          let isRelogin: boolean;
           let failureCode: RequestFailureCode = 'response_transform_failed';
           try {
             res = transformResponse ? transformResponse(xhr.data) : xhr.data;
             failureCode = 'response_result_failed';
-            businessCode = getResponseValue(res, codeKey);
-            const scode = successKey ? getResponseValue(res, successKey) : businessCode;
-            msg = String(getResponseValue(res, msgKey) ?? '');
-            isSuccess = successCode.includes(scode as string | number);
-            isRelogin = reloginCode.includes(businessCode as string | number);
-            result = isSuccess ? getResponseResult(res, resKey) : undefined;
-            if (isSuccess && isCache)
-              requestCache.set(cacheKey, { res, expire: Date.now() + cacheTime });
+            completeResponse(res);
           } catch (e) {
             // 原生回调里的异常无法由 execute().catch 捕获。
             finish({
@@ -605,23 +667,6 @@ export function request<T = unknown, D extends RequestData = RequestData>(
                 toast(`请求失败: ${e instanceof Error ? e.message : JSON.stringify(e)}`, 2000),
               );
             return;
-          }
-          finish(
-            {
-              status: 'success',
-              success: isSuccess,
-              res,
-              ...(!isSuccess && {
-                failureStage: 'business' as const,
-                failureCode: isRelogin ? ('login_required' as const) : ('business_failed' as const),
-              }),
-            },
-            result as T,
-          );
-          if (showLoading) runRequestEffect(() => uni.hideLoading());
-          if (!isSuccess) {
-            if (isRelogin) runRequestEffect(() => toLogin());
-            else if (toastError) runRequestEffect(() => toast(msg, 2000));
           }
         },
         fail(e) {

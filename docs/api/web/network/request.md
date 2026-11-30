@@ -138,11 +138,14 @@ chatTask?.abort();
 | onTaskReady | `(task: RequestTask) => void` | 否 | - | 普通和流式请求使用同一任务类型，可用于取消或提前结束流式请求 |
 | onMessage | `MessageCallback` | 否 | - | 接收已完成基础解析的 SSE 消息；使用流式请求时配置 |
 
+`responseType: 'arraybuffer'` 用于直接读取文件，HTTP 成功时返回原始 `ArrayBuffer`，不要求业务成功码，也不按 `resKey` 提取。工具库结合响应头及少量前缀探测 JSON，识别到符合 `codeKey/successKey/successCode` 配置的业务错误时，沿用原有拒绝、提示及登录失效处理，不要求存在消息字段。包含业务成功码的 JSON 文件仍保留原始字节；非 2xx 的二进制请求始终失败，即使正文包含业务成功码。合法 JSON 文件若与业务错误完全同形，仍需由服务端契约区分。
+
 ### 缓存说明
 
 - `cacheTime > 0` 时仅缓存业务成功的响应，缓存位于内存中，页面刷新后失效。
 - 缓存键由转换后的 `url`、`method`、`header`、`data`，以及 `fetchOptions`、`responseType` 共同生成，配置不同的请求不会共用缓存。
 - 不建议为包含大段文本、Base64 或其他大体积数据的请求开启缓存。
+- 二进制缓存命中仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
 
 **返回值**
 
