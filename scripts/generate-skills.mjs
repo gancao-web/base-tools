@@ -133,6 +133,11 @@ const PACKAGE_SPECS = [
         '基于 fetch 的请求封装，支持缓存、loading、toast、日志和 SSE；流式请求可选 reconnect 自动恢复及 lastEventId 续传。',
       ],
       [
+        'WebSocket / 共享推送连接',
+        '`createWebSocket`',
+        '框架无关客户端，支持按需连接、有限重试、心跳及可选主题协议；共享需复用同一实例，鉴权变化由应用通知。',
+      ],
+      [
         '下载 / 动态加载资源',
         '`download`、`loadJs`、`loadCss`、`preloadImage`',
         '文件下载和资源加载。',
@@ -270,6 +275,11 @@ const PACKAGE_SPECS = [
         '请求封装',
         '`request`、`RequestConfig`',
         'uni.request 封装，支持缓存、loading、toast、日志和流式响应；可选 reconnect 自动恢复及 lastEventId 续传，原生宿主需支持握手信息和分块监听。',
+      ],
+      [
+        'WebSocket / 共享推送连接',
+        '`createWebSocket`',
+        '独立 SocketTask，共用框架无关连接核心；支持按需连接、有限重试、心跳与可选主题协议，不使用全局 socket。',
       ],
       ['上传 / 下载文件', '`uploadFile`、`downloadFile`', 'uni 文件上传下载。'],
       [

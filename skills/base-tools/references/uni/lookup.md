@@ -15,6 +15,7 @@ uni-app 平台能力、端差异或生态 API 先查本包，再补查 `base-too
 | 保存图片到相册 | `saveImageToPhotosAlbum` | 保存网络图片或本地图片到系统相册。 |
 | 打开文件 / 文档 | `openDocument`、`getFileUrl` | 文件 URL 处理和文档预览。 |
 | 请求封装 | `request`、`RequestConfig` | uni.request 封装，支持缓存、loading、toast、日志和流式响应；可选 reconnect 自动恢复及 lastEventId 续传，原生宿主需支持握手信息和分块监听。 |
+| WebSocket / 共享推送连接 | `createWebSocket` | 独立 SocketTask，共用框架无关连接核心；支持按需连接、有限重试、心跳与可选主题协议，不使用全局 socket。 |
 | 上传 / 下载文件 | `uploadFile`、`downloadFile` | uni 文件上传下载。 |
 | 窗口 / 安全区 / 设备信息 | `getWindowInfo`、`getSafeAreaBottom`、`getDeviceInfo`、`getPlatformOs` | 平台和布局适配。 |
 | 扫码 / 复制 | `scanCode`、`copyText` | 系统能力封装。 |
