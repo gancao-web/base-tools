@@ -1,6 +1,6 @@
 {
   "name": "@base-web-kits/base-tools-react",
-  "version": "2.2.0",
+  "version": "2.4.0",
   "sideEffects": false,
   "description": "Independent React utilities package built from src/react.",
   "keywords": [
@@ -25,7 +25,7 @@
     "src"
   ],
   "dependencies": {
-    "ahooks": "^3.9.7"
+    "ahooks": "^3.11.0"
   },
   "peerDependencies": {
     "react": ">=18",

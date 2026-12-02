@@ -20,6 +20,10 @@
 - 来源: `src/shared/network/response.ts`
 - 导出: `ApiResponseConfig`、`ApiResponseConfigOptions`、`getResponseResult`、`getResponseValue`、`ResponseKey`、`ResponseTransformer`
 
+###### webSocketTypes
+- 来源: `src/shared/network/webSocketTypes.ts`
+- 导出: `WebSocketClient`、`WebSocketClientError`、`WebSocketClientOptions`、`WebSocketClientState`、`WebSocketCloseInfo`、`WebSocketData`、`WebSocketErrorStage`、`WebSocketHeartbeatOptions`、`WebSocketMessageListener`、`WebSocketReconnectContext`、`WebSocketReconnectOptions`、`WebSocketStateChange`、`WebSocketTopicProtocol`
+
 ### async
 - 来源: `src/uni/async/index.ts`
 - 导出: `enhanceUniApi`、`UniApiConfig`
@@ -57,6 +61,10 @@
 #### request
 - 来源: `src/uni/network/request.ts`
 - 导出: `request`、`RequestConfig`、`RequestConfigBase`、`RequestData`、`RequestTask`、`SseRequestTask`、`TransformRequestContext`、`TransformRequestResult`
+
+#### webSocket
+- 来源: `src/uni/network/webSocket.ts`
+- 导出: `createWebSocket`、`WebSocketClient`、`WebSocketClientOptions`
 
 ### other
 - 来源: `src/uni/other/index.ts`

@@ -24,6 +24,10 @@
 - 来源: `src/shared/network/response.ts`
 - 导出: `ApiResponseConfig`、`ApiResponseConfigOptions`、`getResponseResult`、`getResponseValue`、`ResponseKey`、`ResponseTransformer`
 
+###### webSocketTypes
+- 来源: `src/shared/network/webSocketTypes.ts`
+- 导出: `WebSocketClient`、`WebSocketClientError`、`WebSocketClientOptions`、`WebSocketClientState`、`WebSocketCloseInfo`、`WebSocketData`、`WebSocketErrorStage`、`WebSocketHeartbeatOptions`、`WebSocketMessageListener`、`WebSocketReconnectContext`、`WebSocketReconnectOptions`、`WebSocketStateChange`、`WebSocketTopicProtocol`
+
 ### clipboard
 - 来源: `src/web/clipboard/index.ts`
 - 导出: `copyBlob`、`copyHtml`、`copyImage`、`copyNode`、`copyRtf`、`copyTable`、`copyText`、`copyUrl`
@@ -61,6 +65,10 @@
 #### uploadFile
 - 来源: `src/web/network/uploadFile.ts`
 - 导出: `OnUploadProgressUpdate`、`UploadConfig`、`UploadData`、`UploadError`、`UploadFail`、`uploadFile`、`UploadFileConfig`、`UploadFileOption`、`UploadProgressEvent`、`UploadTask`
+
+#### webSocket
+- 来源: `src/web/network/webSocket.ts`
+- 导出: `createWebSocket`、`WebSocketClient`、`WebSocketClientOptions`、`WebSocketSendData`
 
 ### storage
 - 来源: `src/web/storage/index.ts`

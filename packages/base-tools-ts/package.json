@@ -1,6 +1,6 @@
 {
   "name": "@base-web-kits/base-tools-ts",
-  "version": "2.2.0",
+  "version": "2.4.0",
   "sideEffects": false,
   "description": "Independent TS utilities package built from src/ts.",
   "keywords": [
@@ -26,7 +26,7 @@
     "skill"
   ],
   "dependencies": {
-    "es-toolkit": "^1.44.0",
+    "es-toolkit": "^1.53.2",
     "bignumber.js": "^9.1.2",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.19",

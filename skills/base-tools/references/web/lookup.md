@@ -14,6 +14,7 @@
 | 元素是否在视口内 | `isInViewport` | 判断 DOM 元素是否进入可视区域。 |
 | 锁定页面滚动 | `lockBodyScroll`、`unlockBodyScroll` | 弹窗、抽屉等场景锁定 body 滚动。 |
 | 请求封装 | `request`、`RequestConfig` | 基于 fetch 的请求封装，支持缓存、loading、toast、日志和 SSE；流式请求可选 reconnect 自动恢复及 lastEventId 续传。 |
+| WebSocket / 共享推送连接 | `createWebSocket` | 框架无关客户端，支持按需连接、有限重试、心跳及可选主题协议；共享需复用同一实例，鉴权变化由应用通知。 |
 | 下载 / 动态加载资源 | `download`、`loadJs`、`loadCss`、`preloadImage` | 文件下载和资源加载。 |
 | 上传文件 | `uploadFile` | 浏览器文件上传封装。 |
 | Cookie | `getCookie`、`setCookie`、`removeCookie` | 读写和删除 Cookie。 |

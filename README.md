@@ -99,6 +99,10 @@ setBaseToolsConfig({
 </html>
 ```
 
+## WebSocket 客户端
+
+Web 与 uni 提供不依赖框架的 `createWebSocket`，支持按需共享连接、重连、心跳与可选主题协议；消息格式和鉴权由应用配置。见 [Web 使用说明](./docs/api/web/network/webSocket.md)及 [uni 平台说明](./docs/api/uni/network/webSocket.md)。
+
 ## 🤖 AI 智能助手 (Skill)
 
 本项目提供了强大的 AI Skill，可让 Cursor、Trae、Claude Code 等 AI 助手深度理解 `@base-web-kits` 的能力，为您精准推荐最佳实践函数，并自动处理依赖安装。

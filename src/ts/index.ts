@@ -16,3 +16,4 @@ export * from './tree';
 export * from './typing';
 export * from './url';
 export * from './validator';
+export * from './version';

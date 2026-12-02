@@ -1,6 +1,6 @@
 {
   "name": "@base-web-kits/base-tools-uni",
-  "version": "2.2.0",
+  "version": "2.4.0",
   "sideEffects": false,
   "description": "Independent Uni-app utilities package built from src/uni.",
   "keywords": [
@@ -25,7 +25,7 @@
     "src"
   ],
   "dependencies": {
-    "es-toolkit": "^1.44.0",
+    "es-toolkit": "^1.53.2",
     "dayjs": "^1.11.19"
   },
   "peerDependencies": {
