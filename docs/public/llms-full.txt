@@ -1,7 +1,7 @@
 # Base Tools Full Documentation
 
 Project: @base-web-kits/base-tools
-Date: 2026-12-01
+Date: 2026-12-02
 
 
 
@@ -11091,6 +11091,54 @@ isURL('example.com'); // false（缺少协议）
 
 - 1.0.0 新增
 - 1.6.0 支持配置允许的协议
+
+
+==================================================
+File: ts/version/compareVersions.md
+==================================================
+
+# compareVersions
+
+比较两个版本的优先级。左侧版本较低、相等或较高时，依次返回 `-1`、`0`、`1`。任一参数格式无效时抛出 `TypeError`，可用 [isVersion](./isVersion) 预先校验。
+
+- 数字段按数值从左到右比较，缺少的末尾段按 `0` 处理。
+- 相同数字版本下，预发布版低于正式版。预发布标识按 [SemVer 优先级规则](https://semver.org/#spec-item-11) 排序。
+- 版本前缀 `v` 或 `V`、构建元数据和首尾空白不影响优先级。
+
+## 示例
+
+```ts
+import { compareVersions } from '@base-web-kits/base-tools-ts';
+
+compareVersions('2.8.10', '2.8.9'); // 1，左边 > 右边
+compareVersions('1.2.0.1', '1.2'); // 1，左边 > 右边
+compareVersions('v1.2', '1.2.0'); // 0，左边 = 右边
+compareVersions('1.2.3-rc.2', '1.2.3-rc.10'); // -1，左边 < 右边
+compareVersions('1.2.3+build.1', '1.2.3+build.2'); // 0，左边 = 右边
+```
+
+
+==================================================
+File: ts/version/isVersion.md
+==================================================
+
+# isVersion
+
+判断输入是否为 [compareVersions](./compareVersions) 接受的版本字符串。支持一段或多段点分隔的非负整数，可带 `v` 或 `V` 前缀、`-` 开头的预发布标识和 `+` 开头的构建元数据。首尾空白会被忽略。
+
+数字版本段和纯数字预发布标识不能有多余前导零。预发布标识和构建元数据由点分隔，每段可包含 ASCII 字母、数字和连字符。
+
+## 示例
+
+```ts
+import { isVersion } from '@base-web-kits/base-tools-ts';
+
+isVersion('1.2'); // true
+isVersion('v1.2.3.4-rc.1+build.001'); // true
+isVersion('1.02'); // false
+isVersion('1..2'); // false
+isVersion(1.2); // false
+```
 
 
 ==================================================

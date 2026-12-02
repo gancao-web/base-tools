@@ -1,6 +1,6 @@
 {
   "name": "@base-web-kits/base-tools-web",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "sideEffects": false,
   "description": "Independent Web utilities package built from src/web.",
   "keywords": [
@@ -25,7 +25,7 @@
     "src"
   ],
   "dependencies": {
-    "es-toolkit": "^1.44.0",
+    "es-toolkit": "^1.53.2",
     "dayjs": "^1.11.19"
   }
 }

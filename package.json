@@ -1,6 +1,6 @@
 {
   "name": "@base-web-kits/base-tools",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "sideEffects": false,
   "scripts": {
@@ -116,12 +116,12 @@
     ]
   },
   "dependencies": {
-    "@vueuse/core": "14.3.0",
-    "ahooks": "3.9.7",
+    "@vueuse/core": "14.4.0",
+    "ahooks": "3.11.0",
     "bignumber.js": "^9.1.2",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.19",
-    "es-toolkit": "1.44.0",
+    "es-toolkit": "1.53.2",
     "mitt": "^3.0.1"
   },
   "typesVersions": {

@@ -5,7 +5,7 @@
 
 ## A
 
-`AbortError`、`after`、`ary`、`assert`、`asyncNoop`、`at`、`attempt`、`attemptAsync`
+`AbortError`、`after`、`allKeyed`、`ary`、`assert`、`asyncNoop`、`at`、`attempt`、`attemptAsync`
 
 ## B
 
@@ -13,11 +13,11 @@
 
 ## C
 
-`camelCase`、`capitalize`、`chunk`、`clamp`、`clone`、`cloneDeep`、`cloneDeepWith`、`compact`、`constantCase`、`countBy`、`curry`、`curryRight`
+`camelCase`、`capitalize`、`cartesianProduct`、`chunk`、`chunkBy`、`clamp`、`clone`、`cloneDeep`、`cloneDeepWith`、`combinations`、`compact`、`constantCase`、`countBy`、`curry`、`curryRight`
 
 ## D
 
-`debounce`、`deburr`、`delay`、`difference`、`differenceBy`、`differenceWith`、`drop`、`dropRight`、`dropRightWhile`、`dropWhile`
+`debounce`、`deburr`、`dedent`、`deepFreeze`、`defer`、`deferAsync`、`delay`、`difference`、`differenceBy`、`differenceWith`、`drop`、`dropRight`、`dropRightWhile`、`dropWhile`
 
 ## E
 
@@ -37,7 +37,7 @@
 
 ## I
 
-`identity`、`initial`、`inRange`、`intersection`、`intersectionBy`、`intersectionWith`、`invariant`、`invert`、`isArrayBuffer`、`isBlob`、`isBoolean`、`isBrowser`、`isBuffer`、`isDate`、`isEmptyObject`、`isEqual`、`isEqualWith`、`isError`、`isFile`、`isFunction`、`isJSON`、`isJSONArray`、`isJSONObject`、`isJSONValue`、`isLength`、`isMap`、`isNil`、`isNode`、`isNotNil`、`isNull`、`isNumber`、`isPlainObject`、`isPrimitive`、`isPromise`、`isRegExp`、`isSet`、`isString`、`isSubset`、`isSubsetWith`、`isSymbol`、`isTypedArray`、`isUndefined`、`isWeakMap`、`isWeakSet`
+`identity`、`initial`、`inRange`、`intersection`、`intersectionBy`、`intersectionWith`、`invariant`、`inverseLerp`、`invert`、`isArrayBuffer`、`isBlob`、`isBoolean`、`isBrowser`、`isBuffer`、`isDate`、`isEmptyObject`、`isEqual`、`isEqualWith`、`isError`、`isFile`、`isFunction`、`isIterable`、`isJSON`、`isJSONArray`、`isJSONObject`、`isJSONValue`、`isLength`、`isMap`、`isNil`、`isNode`、`isNotNil`、`isNull`、`isNumber`、`isPlainObject`、`isPrimitive`、`isPromise`、`isRegExp`、`isSet`、`isString`、`isSubset`、`isSubsetWith`、`isSymbol`、`isTypedArray`、`isUndefined`、`isWeakMap`、`isWeakSet`
 
 ## K
 
@@ -45,11 +45,11 @@
 
 ## L
 
-`last`、`limitAsync`、`lowerCase`、`lowerFirst`
+`last`、`lerp`、`limitAsync`、`lowerCase`、`lowerFirst`
 
 ## M
 
-`mapAsync`、`mapKeys`、`mapValues`、`maxBy`、`mean`、`meanBy`、`median`、`medianBy`、`memoize`、`merge`、`mergeWith`、`minBy`、`Mutex`
+`mapAsync`、`mapKeys`、`mapKeysAsync`、`mapValues`、`mapValuesAsync`、`maxBy`、`mean`、`meanBy`、`median`、`medianBy`、`memoize`、`merge`、`mergeWith`、`minBy`、`Mutex`
 
 ## N
 
@@ -61,7 +61,11 @@
 
 ## P
 
-`pad`、`partial`、`partialRight`、`partition`、`pascalCase`、`pick`、`pickBy`、`pull`、`pullAt`
+`pad`、`partial`、`partialRight`、`partition`、`pascalCase`、`percentile`、`pick`、`pickBy`、`pull`、`pullAt`
+
+## Q
+
+`Queue`
 
 ## R
 
@@ -69,11 +73,11 @@
 
 ## S
 
-`sample`、`sampleSize`、`Semaphore`、`shuffle`、`snakeCase`、`sortBy`、`spread`、`startCase`、`sum`、`sumBy`
+`sample`、`sampleSize`、`Semaphore`、`sentenceCase`、`serialize`、`shuffle`、`snakeCase`、`sortBy`、`sortKeys`、`spread`、`startCase`、`sum`、`sumBy`
 
 ## T
 
-`tail`、`take`、`takeRight`、`takeRightWhile`、`takeWhile`、`throttle`、`timeout`、`TimeoutError`、`toCamelCaseKeys`、`toFilled`、`toMerged`、`toSnakeCaseKeys`、`trim`、`trimEnd`、`trimStart`
+`tail`、`take`、`takeRight`、`takeRightWhile`、`takeWhile`、`throttle`、`timeout`、`TimeoutError`、`toCamelCaseKeys`、`toConstantCaseKeys`、`toFilled`、`toKebabCaseKeys`、`toMerged`、`toPascalCaseKeys`、`toSnakeCaseKeys`、`trim`、`trimEnd`、`trimStart`
 
 ## U
 

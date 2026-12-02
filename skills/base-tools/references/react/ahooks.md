@@ -5,7 +5,11 @@
 
 ## C
 
-`clearCache`、`configResponsive`、`createUpdateEffect`
+`CancelledError`、`clearCache`、`configResponsive`、`createUpdateEffect`
+
+## I
+
+`isCancelledError`
 
 ## U
 

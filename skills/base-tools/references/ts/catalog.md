@@ -108,6 +108,10 @@
 - 来源: `src/ts/validator/index.ts`
 - 导出: `isBankCard`、`isChinese`、`isChineseName`、`isDigits`、`isEmail`、`isHexColor`、`isHKMOPermit`、`isIdentityCard`、`isIP`、`isIPRange`、`isIPv6`、`isLandline`、`isLatitude`、`isLetter`、`isLicensePlate`、`isLongitude`、`isMilitaryId`、`isMobilePhone`、`isNumeric`、`isOfficerId`、`isPassport`、`isPhone`、`isPortNumber`、`isSoldierId`、`isTaiwanPermit`、`isTaxID`、`isURL`、`URLValidationOptions`
 
+### version
+- 来源: `src/ts/version/index.ts`
+- 导出: `compareVersions`、`isVersion`
+
 ## Third-party Re-exports
 
 - `clsx`

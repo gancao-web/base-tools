@@ -1,9 +1,11 @@
 /**
  * re-export 全量 vueuse
- * 版本: 14.3.0
+ * 版本: 14.4.0
  * 文档: https://vueuse.nodejs.cn/
  * 目的: 提供hooks能力,收敛依赖版本
  * 运行时: @vueuse/core 由子包 dependencies 提供, Vue 由宿主项目通过 peerDependencies 提供
+ * 导出策略: 必须使用显式命名导出, 不要使用 export *
+ * 原因: export * 在第三方 re-export 后, 可能在构建或预构建阶段丢失最终入口导出表
  *
  * 注意: 此文件由 scripts/re-export/update-vueuse-exports.ts 生成, 请勿手动修改.
  * 如需更新, 请先升级@vueuse/core, 然后运行: npm run update:vueuse
@@ -78,8 +80,10 @@ export {
   isClient,
   isDef,
   isDefined,
+  isFocusedElementEditable,
   isIOS,
   isObject,
+  isTypedCharValid,
   isWorker,
   makeDestructurable,
   mapGamepadToXbox360Controller,
@@ -187,6 +191,7 @@ export {
   useElementBounding,
   useElementByPoint,
   useElementHover,
+  useElementOverflow,
   useElementSize,
   useElementVisibility,
   useEventBus,

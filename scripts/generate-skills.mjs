@@ -64,6 +64,11 @@ const PACKAGE_SPECS = [
       ],
       ['文件体积格式化', '`formatFileSize`', '将字节数转换为 B、KB、MB、GB、TB 或 PB。'],
       [
+        '版本号校验 / 版本比较',
+        '`isVersion`、`compareVersions`',
+        '支持短版本、多段版本、预发布标识和构建元数据。',
+      ],
+      [
         '树查找 / 路径 / 展平',
         '`findTreeNode`、`findTreePath`、`flattenTree`',
         '遍历 children 树，也支持自定义子节点读取函数。',
