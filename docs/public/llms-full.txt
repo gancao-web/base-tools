@@ -1,7 +1,7 @@
 # Base Tools Full Documentation
 
 Project: @base-web-kits/base-tools
-Date: 2026-12-02
+Date: 2026-12-09
 
 
 
@@ -1431,7 +1431,7 @@ File: react/hooks/useMeasure.md
 
 # useMeasure
 
-监听元素尺寸与位置变化，返回回调 `ref` 和最新的 `DOMRectReadOnly`。
+在元素尺寸、节点、组件布局、滚动或窗口尺寸变化时测量，返回回调 `ref` 和视口矩形。纯 CSS 动画等没有触发上述变化的位移不会逐帧跟踪。
 
 ## 示例
 
@@ -6407,6 +6407,8 @@ File: ts/number/toChineseNum.md
 # toChineseNum
 
 阿拉伯数字转中文整数（忽略小数；支持负数）。
+
+绝对值须小于 `10^16`。`number` 入参的整数部分须为安全整数；更大的整数请使用字符串，以保留全部数字。非法或超出范围的输入返回空字符串。
 
 ## 示例
 
@@ -11618,7 +11620,7 @@ const tempFilePath = await downloadFile(
 
 - `option?: object` - 可选配置项：
   - `url: string` - 文件地址，支持网络地址和相对路径（会自动拼接hostFile配置）
-  - `cacheFile: boolean` - 是否启用缓存，相同地址的文件优先使用已下载的缓存，默认为 `true`
+  - `cacheFile: boolean` - 是否启用缓存，按补全后的实际 URL 和显式请求头区分已下载文件，默认为 `true`
 - `config?: object` - 可选配置项：
   - `showLoading: string` - 下载时显示的加载提示文本
   - `toastSuccess: string` - 下载成功时的提示文本
@@ -11788,7 +11790,9 @@ chatTask?.abort();
 
 普通请求指定 `responseType: 'arraybuffer'` 时，HTTP 成功直接返回原始字节，不要求业务成功码，也不按 `resKey` 提取。工具库结合响应头及少量前缀探测 JSON，识别到符合已配置业务协议的错误时沿用原有提示、拒绝及登录失效处理，不要求存在消息字段；包含业务成功码的 JSON 文件仍保留原始字节。非 2xx 的二进制请求始终失败。合法 JSON 文件若与业务错误完全同形，仍需由服务端契约区分。
 
-二进制缓存额外区分请求方法、鉴权等请求头及响应类型，命中后仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
+`cacheTime > 0` 时，相同请求在有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。缓存命中后仍按当前配置判断业务成功与否并提取结果。
+
+ArrayBuffer 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。缓存按请求地址、参数、方法、请求头和响应选项区分，二进制缓存命中后仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
 
 ## 返回值
 
@@ -12047,7 +12051,7 @@ await authorize('scope.writePhotosAlbum', "请开启'添加到相册'的权限",
 
 ## 返回值
 
-- `Promise<void>` - 用户已授权时resolve，未授权时抛出异常
+- `Promise<void>` - 已有授权、首次授权成功，或在设置页开启权限后 resolve；取消、拒绝或调用失败时抛出异常。
 
 ## 版本
 
@@ -12318,6 +12322,8 @@ File: uni/router/href.md
 # href
 
 页面跳转，支持多种打开方式和参数传递
+
+HTTP(S) 外链会打开配置的 `pathWebview` 页面，通过 `url` 查询参数传递编码后的目标地址；同样遵守登录校验、节流和打开方式配置。
 
 ## 示例
 
@@ -20699,6 +20705,8 @@ File: web/clipboard/copyRtf.md
 复制 RTF 富文本到剪贴板（移动端与 PC）  
 同时写入 `text/plain`，增强与 Office/富文本编辑器的兼容性。
 
+纯文本支持常用 RTF 分组、Unicode 转义，以及 `ansicpg` 声明的代码页中的连续十六进制字节转义，并忽略字体表、图片等非正文内容。不支持 RTF 写入时会复制解析后的纯文本；无法解码的字节或检测到的格式错误会使 Promise 拒绝。此函数不提供完整的 RTF 文档解析，不处理字体级编码切换和旧式 Mac/PC 字符集。
+
 ## 示例
 
 ```ts
@@ -21700,7 +21708,10 @@ chatTask?.abort();
 ### 缓存说明
 
 - `cacheTime > 0` 时仅缓存业务成功的响应，缓存位于内存中，页面刷新后失效。
-- 缓存键由转换后的 `url`、`method`、`header`、`data`，以及 `fetchOptions`、`responseType` 共同生成，配置不同的请求不会共用缓存。
+- ArrayBuffer、Blob、FormData 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。
+- 缓存键由转换后的 `url`、`method`、`header`、`data`、请求体类型，以及 `fetchOptions`、`responseType` 共同生成，配置不同的请求不会共用缓存。
+- 普通表单编码请求支持缓存；`URLSearchParams` 按序列化后的表单内容区分缓存。
+- 相同请求在缓存有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。命中后仍按当前配置判断业务成功与否并提取结果。
 - 不建议为包含大段文本、Base64 或其他大体积数据的请求开启缓存。
 - 二进制缓存命中仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
 

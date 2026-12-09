@@ -132,8 +132,8 @@ packages:
   dayjs@1.11.19:
     resolution: {integrity: sha512-t5EcLVS6QPBNqM2z8fakk/NKel+Xzshgt8FFKAn+qwlD1pzZWxh0nVCrvFK7ZDb6XucZeF9z8C7CBWTRIVApAw==}
 
-  es-toolkit@1.44.0:
-    resolution: {integrity: sha512-6penXeZalaV88MM3cGkFZZfOoLGWshWWfdy0tWw/RlVVyhvMaWSBTOvXNeiW3e5FwdS5ePW0LGEu17zT139ktg==}
+  es-toolkit@1.53.2:
+    resolution: {integrity: sha512-iUqZ+NlwH4jUgRmXZUxFBsV/9762TQEa1O4IXLFBmDEjVHScBytKuseX23I0+v9ShZ5MYxEx6WKNzm6IPnex8g==}
 
   esbuild-android-64@0.15.18:
     resolution: {integrity: sha512-wnpt3OXRhcjfIDSZu9bnzT4/TNTDsOUvip0foZOUBG7QbSt//w3QV4FInVJxNhKc/ErhUxc5z4QjHtMi7/TbgA==}
@@ -393,13 +393,13 @@ snapshots:
       bignumber.js: 9.3.1
       clsx: 2.1.1
       dayjs: 1.11.19
-      es-toolkit: 1.44.0
+      es-toolkit: 1.53.2
       mitt: 3.0.1
 
   '@base-web-kits/base-tools-web@file:../packages/base-tools-web':
     dependencies:
       dayjs: 1.11.19
-      es-toolkit: 1.44.0
+      es-toolkit: 1.53.2
 
   '@esbuild/android-arm@0.15.18':
     optional: true
@@ -465,7 +465,7 @@ snapshots:
 
   dayjs@1.11.19: {}
 
-  es-toolkit@1.44.0: {}
+  es-toolkit@1.53.2: {}
 
   esbuild-android-64@0.15.18:
     optional: true

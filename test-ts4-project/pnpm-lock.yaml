@@ -362,8 +362,8 @@ packages:
     peerDependencies:
       vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0
 
-  ahooks@3.10.0:
-    resolution: {integrity: sha512-gwlBIjvG6x9UDOxZJeJ9l4x/nlrfrHBEqmau0b2mqchwWKOwAGAMXVE7rJXy883y9hzUTn+xlHgJHcJrf98Haw==}
+  ahooks@3.11.0:
+    resolution: {integrity: sha512-mQML7DrxZo7xvxm145NTMowE9m75tflSayKjlwEMzwQSRFguweNCdCSIq88aQ4RRfVMugBrH8AtGresJwqMy5A==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -477,8 +477,8 @@ packages:
     resolution: {integrity: sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==}
     engines: {node: '>= 0.4'}
 
-  es-toolkit@1.44.0:
-    resolution: {integrity: sha512-6penXeZalaV88MM3cGkFZZfOoLGWshWWfdy0tWw/RlVVyhvMaWSBTOvXNeiW3e5FwdS5ePW0LGEu17zT139ktg==}
+  es-toolkit@1.53.2:
+    resolution: {integrity: sha512-iUqZ+NlwH4jUgRmXZUxFBsV/9762TQEa1O4IXLFBmDEjVHScBytKuseX23I0+v9ShZ5MYxEx6WKNzm6IPnex8g==}
 
   esbuild@0.18.20:
     resolution: {integrity: sha512-ceqxoedUrcayh7Y7ZX6NdbbDzGROiyVBgC4PriJThBKSVPWnnFHZAkfI1lJT8QFkOwH4qOS2SJkS4wvpGl8BpA==}
@@ -1082,7 +1082,7 @@ snapshots:
 
   '@base-web-kits/base-tools-react@file:../packages/base-tools-react(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
     dependencies:
-      ahooks: 3.10.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      ahooks: 3.11.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       react: 18.2.0
     optionalDependencies:
       react-dom: 18.2.0(react@18.2.0)
@@ -1092,13 +1092,13 @@ snapshots:
       bignumber.js: 9.3.1
       clsx: 2.1.1
       dayjs: 1.11.19
-      es-toolkit: 1.44.0
+      es-toolkit: 1.53.2
       mitt: 3.0.1
 
   '@base-web-kits/base-tools-web@file:../packages/base-tools-web':
     dependencies:
       dayjs: 1.11.19
-      es-toolkit: 1.44.0
+      es-toolkit: 1.53.2
 
   '@ctrl/tinycolor@3.6.1': {}
 
@@ -1241,7 +1241,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ahooks@3.10.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
+  ahooks@3.11.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
     dependencies:
       '@babel/runtime': 7.28.4
       dayjs: 1.11.19
@@ -1392,7 +1392,7 @@ snapshots:
       has-tostringtag: 1.0.2
       hasown: 2.0.2
 
-  es-toolkit@1.44.0: {}
+  es-toolkit@1.53.2: {}
 
   esbuild@0.18.20:
     optionalDependencies:

@@ -308,8 +308,8 @@ packages:
   dayjs@1.11.19:
     resolution: {integrity: sha512-t5EcLVS6QPBNqM2z8fakk/NKel+Xzshgt8FFKAn+qwlD1pzZWxh0nVCrvFK7ZDb6XucZeF9z8C7CBWTRIVApAw==}
 
-  es-toolkit@1.44.0:
-    resolution: {integrity: sha512-6penXeZalaV88MM3cGkFZZfOoLGWshWWfdy0tWw/RlVVyhvMaWSBTOvXNeiW3e5FwdS5ePW0LGEu17zT139ktg==}
+  es-toolkit@1.53.2:
+    resolution: {integrity: sha512-iUqZ+NlwH4jUgRmXZUxFBsV/9762TQEa1O4IXLFBmDEjVHScBytKuseX23I0+v9ShZ5MYxEx6WKNzm6IPnex8g==}
 
   esbuild@0.21.5:
     resolution: {integrity: sha512-mg3OPMV4hXywwpoDxu3Qda5xCKQi+vCTZq8S9J/EpkhB2HzKXq4SNFZE3+NK93JYxc8VMSep+lOUSC/RVKaBqw==}
@@ -391,13 +391,13 @@ snapshots:
       bignumber.js: 9.3.1
       clsx: 2.1.1
       dayjs: 1.11.19
-      es-toolkit: 1.44.0
+      es-toolkit: 1.53.2
       mitt: 3.0.1
 
   '@base-web-kits/base-tools-web@file:../packages/base-tools-web':
     dependencies:
       dayjs: 1.11.19
-      es-toolkit: 1.44.0
+      es-toolkit: 1.53.2
 
   '@esbuild/aix-ppc64@0.21.5':
     optional: true
@@ -546,7 +546,7 @@ snapshots:
 
   dayjs@1.11.19: {}
 
-  es-toolkit@1.44.0: {}
+  es-toolkit@1.53.2: {}
 
   esbuild@0.21.5:
     optionalDependencies:
