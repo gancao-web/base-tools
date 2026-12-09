@@ -127,7 +127,11 @@ type RequestLogConfig = {
 /** 请求缓存 */
 const requestCache = new Map<
   string,
-  { res: unknown; expire: number; header?: Record<string, unknown> }
+  {
+    res: unknown;
+    expire: number;
+    header?: Record<string, unknown>;
+  }
 >();
 
 /**
@@ -315,22 +319,23 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         header: fillHeader,
         method: config.method || 'GET',
       };
-      const isCache = !enableChunked && cacheTime && cacheTime > 0;
+      // 二进制等非 JSON 请求体无法用 JSON.stringify 区分内容，直接跳过内存缓存。
+      const cacheableData =
+        fillData === undefined || fillData === null || typeof fillData === 'string' ||
+        Array.isArray(fillData) || isPlainObject(fillData);
+      const isCache = !enableChunked && cacheTime && cacheTime > 0 && cacheableData;
       const isArrayBuffer = nativeConfig.responseType === 'arraybuffer';
-      // 二进制缓存不能与同地址 JSON 请求或其他用户、方法的请求混用。
+      // 所有响应类型均按实际请求区分缓存，避免不同账号、方法之间串用结果。
       const cacheKey = isCache
-        ? JSON.stringify(
-            isArrayBuffer
-              ? {
-                  url: fillUrl,
-                  data: fillData,
-                  method: config.method || 'GET',
-                  header: fillHeader,
-                  responseType: nativeConfig.responseType,
-                  dataType: nativeConfig.dataType,
-                }
-              : { url: fillUrl, data: fillData },
-          )
+        ? JSON.stringify({
+            url: fillUrl,
+            data: fillData,
+            method: config.method || 'GET',
+            header: fillHeader,
+            responseType: nativeConfig.responseType,
+            dataType: nativeConfig.dataType,
+            withCredentials: nativeConfig.withCredentials,
+          })
         : '';
       const completeResponse = (
         response: unknown,
@@ -386,13 +391,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         if (cached && cached.expire > Date.now()) {
           const { res } = cached;
           try {
-            if (isArrayBuffer) {
-              completeResponse(res, true, cached.header);
-              return;
-            }
-            const result = getResponseResult(res, resKey) as T;
-            businessCode = getResponseValue(res, codeKey);
-            finish({ status: 'success', success: true, fromCache: true, res }, result);
+            completeResponse(res, true, cached.header);
           } catch (e) {
             finish({
               status: 'fail',

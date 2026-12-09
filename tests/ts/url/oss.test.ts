@@ -7,6 +7,15 @@ function toBase64Url(s: string) {
 }
 
 describe('ts/url oss utils', () => {
+  it('can reuse frozen watermark options without double encoding', () => {
+    const watermark = Object.freeze({ text: '水印', image: 'https://a.com/logo.png', type: '宋体' });
+    const options = Object.freeze({ watermark });
+    const first = getOSSImg('a.jpg', options);
+    expect(getOSSImg('a.jpg', options)).toBe(first);
+    expect(first).toContain(`text_${toBase64Url('水印')}`);
+    expect(watermark.text).toBe('水印');
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });

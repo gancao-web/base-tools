@@ -25,6 +25,30 @@ describe('ts/number format - file size', () => {
 });
 
 describe('ts/number format - Chinese number', () => {
+  it('preserves digits beyond the Number safe integer limit when passed as strings', () => {
+    expect(toChineseNum('9007199254740992')).toBe('九千零七兆一千九百九十二亿五千四百七十四万零九百九十二');
+    expect(toChineseNum('9007199254740993')).toBe('九千零七兆一千九百九十二亿五千四百七十四万零九百九十三');
+    expect(toChineseNum('-9007199254740993.9')).toBe('负九千零七兆一千九百九十二亿五千四百七十四万零九百九十三');
+    expect(toChineseNum('9999999999999999')).toBe('九千九百九十九兆九千九百九十九亿九千九百九十九万九千九百九十九');
+    expect(toChineseNum(Number.MAX_SAFE_INTEGER + 1)).toBe('');
+    expect(toChineseNum('1e16')).toBe('');
+  });
+
+  it.each([Infinity, -Infinity, NaN, 'Infinity', '1e999', 'invalid', '1e16'])(
+    'rejects non-finite or unsupported values %s', (value) => {
+      expect(toChineseNum(value)).toBe('');
+    },
+  );
+
+  it.each([
+    [10008, '一万零八'], [-10008, '负一万零八'],
+    [123456, '十二万三千四百五十六'], [12340056, '一千二百三十四万零五十六'],
+    [100000001, '一亿零一'], [100010001, '一亿零一万零一'],
+    [1001000, '一百万零一千'],
+  ] as const)('formats sections in %s', (value, expected) => {
+    expect(toChineseNum(value)).toBe(expected);
+  });
+
   it('does not append zero for trailing zero digits', () => {
     expect(toChineseNum(10)).toBe('十');
     expect(toChineseNum(20)).toBe('二十');
@@ -37,6 +61,16 @@ describe('ts/number format - Chinese number', () => {
 });
 
 describe('ts/number format - currency upper', () => {
+  it.each([
+    [123456, '拾贰万叁仟肆佰伍拾陆元整'],
+    [12340056, '壹仟贰佰叁拾肆万零伍拾陆元整'],
+    [100000001, '壹亿零壹元整'],
+    [100010001, '壹亿零壹万零壹元整'],
+    ['1e16', ''],
+  ] as const)('formats currency sections in %s', (value, expected) => {
+    expect(toChineseCurrency(value)).toBe(expected);
+  });
+
   it('basic integers', () => {
     expect(toChineseCurrency(0)).toBe('零元整');
     expect(toChineseCurrency(1)).toBe('壹元整');
@@ -62,5 +96,7 @@ describe('ts/number format - currency upper', () => {
 
   it('negative', () => {
     expect(toChineseCurrency(-1.2)).toBe('负壹元贰角');
+    expect(toChineseCurrency(-0.004)).toBe('零元整');
+    expect(toChineseCurrency(-0.005)).toBe('负零元壹分');
   });
 });

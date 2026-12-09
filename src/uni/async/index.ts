@@ -43,19 +43,22 @@ export function enhanceUniApi<Option, Res, Err, Task>(
 
     if (showLoading) {
       const title = typeof showLoading === 'string' ? showLoading : '';
-      uni.showLoading({ title, mask: true });
+      runRequestEffect(() => uni.showLoading({ title, mask: true }));
     }
 
     return new Promise<Res>((resolve, reject) => {
       let loadingHidden = false;
+      let settled = false;
 
       const hideLoading = () => {
         if (!showLoading || loadingHidden) return;
         loadingHidden = true;
-        uni.hideLoading();
+        runRequestEffect(() => uni.hideLoading());
       };
 
       const handleFail = (e: unknown) => {
+        if (settled) return;
+        settled = true;
         hideLoading();
         // 先确定 Promise 状态，避免自定义日志或 toastError 抛错后调用方一直等待。
         reject(e);
@@ -67,20 +70,27 @@ export function enhanceUniApi<Option, Res, Err, Task>(
             ),
           );
 
-        const msg = typeof toastError === 'function' ? toastError(e as Err) : toastError;
-        if (msg) {
-          const errorMsg = e instanceof Error ? e.message : JSON.stringify(e);
-          toast(typeof msg === 'string' ? msg : `${fname} fail: ${errorMsg}`);
-        }
+        runRequestEffect(() => {
+          const msg = typeof toastError === 'function' ? toastError(e as Err) : toastError;
+          if (msg)
+            return toast(
+              typeof msg === 'string'
+                ? msg
+                : `${fname} fail: ${e instanceof Error ? e.message : JSON.stringify(e)}`,
+            );
+        });
       };
 
-      const task = uniApi({
-        ...(option as Option),
-        success(res) {
-          hideLoading();
+      try {
+        const task = uniApi({
+          ...(option as Option),
+          success(res) {
+            if (settled) return;
+            settled = true;
+            hideLoading();
+            resolve(res);
 
-          // 日志异常已隔离；保留成功提示异常的既有处理方式。
-          try {
+            // 日志、提示及其格式化回调均不改变业务结果。
             if (log && options.log !== false)
               runRequestEffect(() => {
                 const logData: AppLogInfo = { name: fname, status: 'success', option, ...logExtra };
@@ -89,20 +99,20 @@ export function enhanceUniApi<Option, Res, Err, Task>(
                 return log('info', createLogSnapshot(logData));
               });
 
-            const msg = typeof toastSuccess === 'function' ? toastSuccess(res) : toastSuccess;
-
-            resolve(res);
-            if (msg) toast(msg);
-          } catch (e) {
+            runRequestEffect(() => {
+              const msg = typeof toastSuccess === 'function' ? toastSuccess(res) : toastSuccess;
+              if (msg) return toast(msg);
+            });
+          },
+          fail(e) {
             handleFail(e);
-          }
-        },
-        fail(e) {
-          handleFail(e);
-        },
-      });
+          },
+        });
 
-      if (config.onTaskReady && task) config.onTaskReady(task);
+        if (config.onTaskReady && task) runRequestEffect(() => config.onTaskReady?.(task));
+      } catch (e) {
+        handleFail(e);
+      }
     });
   };
 }

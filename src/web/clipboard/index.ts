@@ -1,3 +1,5 @@
+import { rtfToText } from './rtf';
+
 /**
  * 复制文本到剪贴板（兼容移动端和PC）
  * @returns Promise<void> 复制成功时 resolve，失败时 reject。
@@ -160,20 +162,15 @@ export async function copyBlob(blob: Blob): Promise<void> {
  */
 export async function copyRtf(rtf: string): Promise<void> {
   const s = String(rtf ?? '');
+  const plain = rtfToText(s);
   if (canWriteClipboard()) {
-    const plain = s
-      .replace(/\\par[\s]?/g, '\n')
-      .replace(/\{[^}]*\}/g, '')
-      .replace(/\\[a-zA-Z]+[0-9'-]*/g, '')
-      .replace(/\r?\n/g, '\n')
-      .trim();
     await writeClipboard({
       'text/rtf': new Blob([s], { type: 'text/rtf' }),
       'text/plain': new Blob([plain], { type: 'text/plain' }),
     });
     return;
   }
-  await copyText(s);
+  await copyText(plain);
 }
 
 /**
@@ -260,7 +257,16 @@ function canWriteClipboard() {
 }
 
 async function writeClipboard(items: Record<string, Blob>) {
-  await navigator.clipboard!.write([new ClipboardItem(items)]);
+  // API 存在不代表支持全部 MIME；旧浏览器保守使用必选类型。
+  const supported = Object.fromEntries(
+    Object.entries(items).filter(
+      ([type]) =>
+        ['text/plain', 'text/html', 'image/png'].includes(type) ||
+        (typeof ClipboardItem.supports === 'function' && ClipboardItem.supports(type)),
+    ),
+  );
+  if (!Object.keys(supported).length) throw new Error('Clipboard MIME type not supported');
+  await navigator.clipboard!.write([new ClipboardItem(supported)]);
 }
 
 function htmlToText(html: string) {

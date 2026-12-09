@@ -177,7 +177,11 @@ type RequestLogConfig = {
 /** 请求缓存 */
 const requestCache = new Map<
   string,
-  { res: unknown; expire: number; header?: Record<string, unknown> }
+  {
+    res: unknown;
+    expire: number;
+    header?: Record<string, unknown>;
+  }
 >();
 
 /**
@@ -437,13 +441,18 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         fillHeader = fetchRequest.headers;
         logConfig = { ...logConfig, header: fillHeader, url: fillUrl, method };
 
-        const isCache = !enableChunked && cacheTime && cacheTime > 0;
+        // 检查转换后的实际请求体，普通对象也可能被转换为含文件的 FormData。
+        const cacheableBody =
+          fetchRequest.body === undefined || fetchRequest.body === null ||
+          typeof fetchRequest.body === 'string' || fetchRequest.body instanceof URLSearchParams;
+        const isCache = !enableChunked && cacheTime && cacheTime > 0 && cacheableBody;
         const cacheKey = isCache
           ? JSON.stringify({
               url: fillUrl,
               method,
               header: fillHeader,
-              data: fillData,
+              data: fillData instanceof URLSearchParams ? fillData.toString() : fillData,
+              bodyType: fetchRequest.body instanceof URLSearchParams ? 'URLSearchParams' : undefined,
               fetchOptions,
               responseType,
             })
@@ -501,21 +510,12 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         };
         if (isCache) {
           const cached = checkCache(cacheKey);
-          if (cached && (responseType === 'arraybuffer' || cached.res)) {
+          if (cached) {
             const { res } = cached;
             fromCache = true;
             responseBody = res;
             hasResponseBody = true;
-            if (responseType === 'arraybuffer') {
-              completeResponse(res, cached.header);
-              return;
-            }
-            failureStage = 'response';
-            failureCode = 'response_result_failed';
-            const result = getResponseResult(res, resKey) as T;
-            businessCode = getResponseValue(res, codeKey);
-            finish({ status: 'success', success: true, fromCache: true, res });
-            resolve(result);
+            completeResponse(res, cached.header);
             return;
           }
         }

@@ -2,6 +2,101 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { request } from '../../src/web';
 
 describe('web/request', () => {
+  it('separates form and text bodies with identical content and caches each independently', async () => {
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      const contentType = new Request('https://example.com', init).headers.get('Content-Type');
+      return new Response(JSON.stringify({ code: 0, data: contentType }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const config = {
+      url: '/form-text-cache', method: 'POST' as const,
+      resKey: 'data', codeKey: 'code', msgKey: 'message', successCode: [0], reloginCode: [],
+      cacheTime: 10000, showLoading: false, toastError: false,
+    };
+    for (const data of [new URLSearchParams({ q: 'abc' }), 'q=abc',
+      new URLSearchParams({ q: 'abc' }), 'q=abc']) {
+      const expected = data instanceof URLSearchParams
+        ? 'application/x-www-form-urlencoded;charset=UTF-8'
+        : 'text/plain;charset=UTF-8';
+      await expect(request({ ...config, data })).resolves.toBe(expected);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['object', 'searchparams'])('caches form-encoded %s bodies by their content', async (kind) => {
+    const sent: string[] = [];
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.body).toBeInstanceOf(URLSearchParams);
+      sent.push(String(init.body));
+      return new Response(JSON.stringify({ code: 0, data: sent.length }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const config = {
+      url: `/form-cache-${kind}`, method: 'POST' as const,
+      header: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      resKey: 'data', codeKey: 'code', msgKey: 'message', successCode: [0], reloginCode: [],
+      cacheTime: 10000, showLoading: false, toastError: false,
+    };
+    for (const [region, expected] of [['north', 1], ['north', 1], ['south', 2], ['south', 2]] as const) {
+      const values = { region };
+      const data = kind === 'object' ? values : new URLSearchParams(values);
+      await expect(request({ ...config, data })).resolves.toBe(expected);
+    }
+    expect(sent).toEqual(['region=north', 'region=south']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['file', 'files'])('skips cache when an object becomes multipart %s', async (field) => {
+    const sent: string[] = [];
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.body).toBeInstanceOf(FormData);
+      const form = init.body as FormData;
+      sent.push(await (form.get(field) as Blob).text());
+      return new Response(JSON.stringify({ code: 0, data: sent.length }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const config = {
+      url: `/auto-multipart-cache-${field}`, method: 'POST' as const,
+      header: { 'Content-Type': 'multipart/form-data' },
+      resKey: 'data', codeKey: 'code', msgKey: 'message', successCode: [0], reloginCode: [],
+      cacheTime: 10000, showLoading: false, toastError: false,
+    };
+    for (const [index, content] of ['one', 'two'].entries()) {
+      const file = new Blob([content]);
+      const data = { [field]: field === 'files' ? [file] : file };
+      await expect(request({ ...config, data })).resolves.toBe(index + 1);
+    }
+    expect(sent).toEqual(['one', 'two']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['arraybuffer', 'blob', 'formdata'])('does not reuse cache for %s bodies', async (kind) => {
+    let count = 0;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      code: 0, data: ++count,
+    }), { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const defaults = {
+      url: `/binary-cache-${kind}`, method: 'POST' as const, resKey: 'data',
+      codeKey: 'code', msgKey: 'message', successCode: [0], reloginCode: [],
+      cacheTime: 10000, showLoading: false, toastError: false,
+    };
+    for (const value of [1, 2]) {
+      const form = new FormData();
+      form.append('value', String(value));
+      const data = kind === 'arraybuffer' ? Uint8Array.of(value).buffer :
+        kind === 'blob' ? new Blob([String(value)]) : form;
+      expect(await request({ ...defaults, data })).toBe(value);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

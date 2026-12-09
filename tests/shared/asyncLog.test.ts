@@ -10,7 +10,9 @@ const fileSummary = `[base64：type=application/pdf, encodedLength=${fileBody.le
 
 describe('异步操作统一日志', () => {
   afterEach(() => {
-    setBaseToolsConfig({ log: undefined });
+    setBaseToolsConfig({
+      log: undefined, toast: undefined, showLoading: undefined, hideLoading: undefined,
+    });
     setUniConfig(createUniConfig());
     vi.unstubAllGlobals();
   });
@@ -39,6 +41,29 @@ describe('异步操作统一日志', () => {
     await expect(failing({}, { toastError: false })).rejects.toBe(error);
     expect(log.mock.calls.at(-1)?.[0]).toBe('error');
     expect(log.mock.calls.at(-1)?.[1].e.cause.file).toBe(fileSummary);
+  });
+
+  it('Web 提示和 Loading 异常不改变业务结果', async () => {
+    const effect = vi.fn(() => { throw new Error('UI unavailable'); });
+    setBaseToolsConfig({ toast: effect, showLoading: effect, hideLoading: effect });
+    const success = enhanceWebApi(async () => 'ok');
+    await expect(success({}, { showLoading: true, toastSuccess: 'done' })).resolves.toBe('ok');
+    const original = new Error('network');
+    const fail = enhanceWebApi(async () => { throw original; });
+    await expect(fail({}, { showLoading: true })).rejects.toBe(original);
+    await expect(fail({}, { toastError: () => { throw new Error('formatter'); } })).rejects.toBe(original);
+  });
+
+  it('Web 循环异常和同步抛错仍能结束 Promise 并清理 Loading', async () => {
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    const hideLoading = vi.fn();
+    setBaseToolsConfig({ toast: vi.fn(), hideLoading });
+    const fail = enhanceWebApi(async () => { throw circular; });
+    await expect(fail({}, { showLoading: true })).rejects.toBe(circular);
+    const syncFail = enhanceWebApi(() => { throw circular; });
+    await expect(syncFail({}, { showLoading: true })).rejects.toBe(circular);
+    expect(hideLoading).toHaveBeenCalledTimes(2);
   });
 
   it('Uni 成功和失败均使用快照且日志拒绝不影响结果', async () => {

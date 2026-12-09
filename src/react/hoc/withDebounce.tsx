@@ -19,37 +19,40 @@ export function withDebounce(delay = 300, options: { leading?: boolean; trailing
     const Wrapped = (props: P) => {
       const [debouncedProps, setDebouncedProps] = useState<P>(props);
       const timerRef = useRef<number | null>(null);
-      const firstRef = useRef(true);
+      const previousProps = useRef(props);
 
       useEffect(() => {
+        // 初次挂载已直接渲染 props，不占用首次变化的领先触发。
+        if (previousProps.current === props) return;
+        previousProps.current = props;
+        const callLeading = leading && timerRef.current === null;
         // 取消上一次调度
-        if (timerRef.current) {
+        if (timerRef.current !== null) {
           clearTimeout(timerRef.current);
           timerRef.current = null;
         }
 
         // 领先触发：首次变化立即更新
-        if (leading && firstRef.current) {
+        if (callLeading) {
           setDebouncedProps(props);
-          firstRef.current = false;
         }
 
         // 尾随触发：延迟后更新
-        if (trailing) {
-          timerRef.current = window.setTimeout(() => {
-            setDebouncedProps(props);
-            timerRef.current = null;
-          }, delay);
-        }
+        timerRef.current = window.setTimeout(() => {
+          if (trailing) setDebouncedProps(props);
+          timerRef.current = null;
+        }, delay);
+      }, [props, delay, leading, trailing]);
 
+      useEffect(() => {
         // 清理
         return () => {
-          if (timerRef.current) {
+          if (timerRef.current !== null) {
             clearTimeout(timerRef.current);
             timerRef.current = null;
           }
         };
-      }, [props, delay, leading, trailing]);
+      }, []);
 
       return <Component {...debouncedProps} />;
     };

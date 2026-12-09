@@ -77,8 +77,11 @@ export function getDispositionFileName(disposition?: string) {
   return '';
 }
 
+const scriptLoads = new Map<string, Promise<void>>();
+const styleLoads = new Map<string, Promise<void>>();
+
 /**
- * 动态加载 JS（重复执行不会重复加载，内部已排重）
+ * 动态加载 JS（重复调用共用加载任务，失败后可重试）
  * @param src js 文件路径
  * @param attrs 可选的脚本属性，如 async、defer、crossOrigin
  * @example
@@ -87,9 +90,12 @@ export function getDispositionFileName(disposition?: string) {
  */
 export async function loadJs(
   src: string,
-  attrs?: Pick<HTMLScriptElement, 'async' | 'defer' | 'crossOrigin'>,
+  attrs?: Partial<Pick<HTMLScriptElement, 'async' | 'defer' | 'crossOrigin'>>,
 ) {
-  return new Promise<void>((resolve, reject) => {
+  const target = new URL(src, document.baseURI).href;
+  const cached = scriptLoads.get(target);
+  if (cached) return cached;
+  const promise = new Promise<void>((resolve, reject) => {
     if (hasJs(src)) return resolve();
 
     const script = document.createElement('script');
@@ -100,16 +106,24 @@ export async function loadJs(
       const keys = Object.keys(attrs) as Array<keyof typeof attrs>;
       keys.forEach((key) => {
         const v = attrs[key];
-        if (v === null || v === undefined || v === false) return;
-        script.setAttribute(key, typeof v === 'boolean' ? '' : v);
+        if (v === null || v === undefined) return;
+        if (key === 'async' || key === 'defer') script[key] = Boolean(v);
+        else script.setAttribute(key, String(v));
       });
     }
 
     script.onload = () => resolve();
-    script.onerror = (e) => reject(e);
+    script.onerror = (e) => {
+      script.remove();
+      reject(e);
+    };
 
     document.head.appendChild(script);
+  }).finally(() => {
+    scriptLoads.delete(target);
   });
+  scriptLoads.set(target, promise);
+  return promise;
 }
 
 /**
@@ -131,7 +145,7 @@ export function hasJs(src: string) {
 }
 
 /**
- * 动态加载 CSS（重复执行不会重复加载，内部已排重）
+ * 动态加载 CSS（重复调用共用加载任务，失败后可重试）
  * @param href css 文件地址
  * @param attrs 可选属性，如 crossOrigin、media
  * @example
@@ -140,9 +154,12 @@ export function hasJs(src: string) {
  */
 export async function loadCss(
   href: string,
-  attrs?: Pick<HTMLLinkElement, 'crossOrigin' | 'media'>,
+  attrs?: Partial<Pick<HTMLLinkElement, 'crossOrigin' | 'media'>>,
 ) {
-  return new Promise<void>((resolve, reject) => {
+  const target = new URL(href, document.baseURI).href;
+  const cached = styleLoads.get(target);
+  if (cached) return cached;
+  const promise = new Promise<void>((resolve, reject) => {
     if (hasCss(href)) return resolve();
 
     const link = document.createElement('link');
@@ -159,10 +176,17 @@ export async function loadCss(
     }
 
     link.onload = () => resolve();
-    link.onerror = (e) => reject(e);
+    link.onerror = (e) => {
+      link.remove();
+      reject(e);
+    };
 
     document.head.appendChild(link);
+  }).finally(() => {
+    styleLoads.delete(target);
   });
+  styleLoads.set(target, promise);
+  return promise;
 }
 
 /**

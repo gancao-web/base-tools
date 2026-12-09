@@ -13,6 +13,8 @@ import {
   isMilitaryId,
   isURL,
   isIP,
+  isIPv6,
+  isNumeric,
   isIPRange,
   isPortNumber,
   isBankCard,
@@ -90,6 +92,60 @@ describe('ts/validator', () => {
   });
 
   describe('网络/数据', () => {
+    it.each([
+      ['1234', false, true], ['1,234', false, true], ['0', false, true],
+      ['007', false, false], ['007', true, true], ['000,007', true, true],
+      ['0,007', false, false], ['01,234', false, false], ['01,234', true, true],
+      ['1234,567', true, false], ['1,23', true, false], ['1,,234', true, false],
+      ['1,234.56', false, true],
+    ] as const)('validates optional thousands %s with leadZero=%s', (value, leadZero, expected) => {
+      expect(isNumeric(value, { thousands: true, leadZero })).toBe(expected);
+    });
+
+    it.each([
+      '::', '::1', '2001:db8::', '2001:db8::8a2e:370:7334',
+      '1:2:3:4:5:6:7:8', '1:2:3:4:5:6:7::',
+      '::192.0.2.1', '::ffff:192.168.0.1', '0:0:0:0:0:ffff:192.168.0.1',
+      '1:2:3:4:5::192.0.2.1',
+    ])('accepts valid IPv6 %s', (ip) => {
+      expect(isIPv6(ip)).toBe(true);
+      expect(isIP(ip, 6)).toBe(true);
+    });
+
+    it.each([
+      '', ':', '192.0.2.1', '2001:::370:7334', ':1:2:3:4:5:6:7:8',
+      '1:2:3:4:5:6:7:8:', '1::2::3', '1:2:3:4:5:6:7',
+      '1:2:3:4:5:6:7:8::', '12345::', 'gggg::',
+      '1:2:3:4:5:6:7:8:192.0.2.1', '1:2:3:4:5:6::192.0.2.1',
+      '::ffff:256.0.0.1', '::ffff:192.168.00.1', '::ffff: 192.0.2.1',
+    ])('rejects invalid IPv6 %s', (ip) => {
+      expect(isIPv6(ip)).toBe(false);
+      expect(isIP(ip, 6)).toBe(false);
+    });
+
+    it('validates numeric integers and optional decimal places', () => {
+      expect(isNumeric(123)).toBe(true);
+      expect(isNumeric('0')).toBe(true);
+      expect(isNumeric('0123', { leadZero: true })).toBe(true);
+      expect(isNumeric('0123')).toBe(false);
+      expect(isNumeric('-1,234', { negative: true, thousands: true })).toBe(true);
+      expect(isNumeric('1,234.5', { thousands: true })).toBe(true);
+      expect(isNumeric('123.45')).toBe(true);
+      expect(isNumeric('123.456')).toBe(false);
+      expect(isNumeric('123.45', { decimal: 0 })).toBe(false);
+      expect(isNumeric('123.')).toBe(false);
+      expect(isNumeric('.5')).toBe(false);
+      expect(isNumeric('1', { decimal: -1 })).toBe(false);
+    });
+
+    it.each(['', '   '])('rejects empty numeric fields %j', (value) => {
+      expect(isPortNumber(value)).toBe(false);
+      expect(isLatitude(value)).toBe(false);
+      expect(isLongitude(value)).toBe(false);
+      expect(isLatitude(0)).toBe(true);
+      expect(isLongitude('0')).toBe(true);
+    });
+
     it('isURL', () => {
       expect(isURL('https://example.com/path?a=1')).toBe(true);
       expect(isURL('ftp://example.com')).toBe(true);
@@ -106,6 +162,9 @@ describe('ts/validator', () => {
     });
 
     it('isIPRange', () => {
+      expect(isIPRange('::/0')).toBe(true);
+      expect(isIPRange('::ffff:192.0.2.1/128')).toBe(true);
+      expect(isIPRange('2001:::370:7334/64')).toBe(false);
       expect(isIPRange('10.0.0.0/8')).toBe(true);
       expect(isIPRange('2001:db8::/32')).toBe(true);
       expect(isIPRange('2001:db8::/129')).toBe(false);

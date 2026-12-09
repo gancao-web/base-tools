@@ -143,7 +143,10 @@ chatTask?.abort();
 ### 缓存说明
 
 - `cacheTime > 0` 时仅缓存业务成功的响应，缓存位于内存中，页面刷新后失效。
-- 缓存键由转换后的 `url`、`method`、`header`、`data`，以及 `fetchOptions`、`responseType` 共同生成，配置不同的请求不会共用缓存。
+- ArrayBuffer、Blob、FormData 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。
+- 缓存键由转换后的 `url`、`method`、`header`、`data`、请求体类型，以及 `fetchOptions`、`responseType` 共同生成，配置不同的请求不会共用缓存。
+- 普通表单编码请求支持缓存；`URLSearchParams` 按序列化后的表单内容区分缓存。
+- 相同请求在缓存有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。命中后仍按当前配置判断业务成功与否并提取结果。
 - 不建议为包含大段文本、Base64 或其他大体积数据的请求开启缓存。
 - 二进制缓存命中仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
 

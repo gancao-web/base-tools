@@ -3,6 +3,23 @@ import { setBaseToolsConfig, uploadFile } from '../../src/uni';
 import { createUniConfig } from '../helpers/uniConfig';
 
 describe('uni/uploadFile', () => {
+  it.each([403, 500])('rejects HTTP %s without business response configuration', async (statusCode) => {
+    const log = vi.fn();
+    vi.stubGlobal('uni', {
+      uploadFile: (option: UniApp.UploadFileOption) => {
+        queueMicrotask(() => option.success?.({ data: 'server error', statusCode }));
+        return {};
+      },
+    });
+    setBaseToolsConfig(createUniConfig({ log }));
+    await expect(uploadFile(
+      { url: '/upload', filePath: '/tmp/file', name: 'file' }, { toastError: false },
+    )).rejects.toMatchObject({ statusCode });
+    expect(log).toHaveBeenCalledWith('error', expect.objectContaining({
+      success: false, failureStage: 'http', failureCode: 'http_failed', httpStatus: statusCode,
+    }));
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

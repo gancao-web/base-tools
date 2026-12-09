@@ -26,7 +26,7 @@ await authorize('scope.writePhotosAlbum', "请开启'添加到相册'的权限",
 
 ## 返回值
 
-- `Promise<void>` - 用户已授权时resolve，未授权时抛出异常
+- `Promise<void>` - 已有授权、首次授权成功，或在设置页开启权限后 resolve；取消、拒绝或调用失败时抛出异常。
 
 ## 版本
 

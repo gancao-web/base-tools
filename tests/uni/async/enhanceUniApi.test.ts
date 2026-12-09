@@ -8,6 +8,33 @@ type MockOption = {
 };
 
 describe('uni/enhanceUniApi', () => {
+  it('cleans Loading after a synchronous API failure', async () => {
+    const hideLoading = vi.fn();
+    vi.stubGlobal('uni', { showLoading: vi.fn(), hideLoading });
+    const error = new Error('native failure');
+    const enhanced = enhanceUniApi(() => { throw error; });
+    await expect(enhanced(undefined, { showLoading: true, toastError: false })).rejects.toBe(error);
+    expect(hideLoading).toHaveBeenCalledOnce();
+  });
+
+  it('settles asynchronous callbacks even when UI and formatters throw', async () => {
+    const effect = vi.fn(() => { throw new Error('UI'); });
+    vi.stubGlobal('uni', { showLoading: effect, hideLoading: effect });
+    const success = enhanceUniApi((option: MockOption) => {
+      queueMicrotask(() => option.success?.({ data: 'ok' }));
+    });
+    await expect(success(undefined, {
+      showLoading: true, toastSuccess: () => { throw new Error('formatter'); },
+    })).resolves.toEqual({ data: 'ok' });
+    const error = { errMsg: 'network' };
+    const fail = enhanceUniApi((option: MockOption) => {
+      queueMicrotask(() => option.fail?.(error));
+    });
+    await expect(fail(undefined, {
+      showLoading: true, toastError: () => { throw new Error('formatter'); },
+    })).rejects.toBe(error);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

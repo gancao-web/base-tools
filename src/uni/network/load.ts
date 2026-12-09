@@ -1,5 +1,6 @@
 import { getBaseToolsConfig, getFileUrl, enhanceUniApi } from '../index';
 import { toLogin } from '../router';
+import { runRequestEffect } from '../../shared/network/requestLog';
 import {
   hasUploadResponseConfig,
   createUploadLog,
@@ -10,9 +11,7 @@ import {
 } from '../../shared/network/upload';
 import type { UniApiConfig } from '../index';
 
-const cache = {
-  downloadFiles: {} as Record<string, string>,
-};
+const downloadFiles = new Map<string, string>();
 
 function downloadFileApi(option: UniApp.DownloadFileOption) {
   const { success, fail } = option;
@@ -58,16 +57,27 @@ export async function downloadFile(
   const fillUrl = getFileUrl(url);
   const fillOption = { ...option, url: fillUrl };
 
-  if (cacheFile && cache.downloadFiles[url]) {
-    const res = cache.downloadFiles[url];
+  const cacheKey = cacheFile
+    ? JSON.stringify({
+        url: fillUrl,
+        header: Object.entries(option.header || {})
+          .map(([key, value]) => [key.toLowerCase(), String(value)])
+          .sort(([left], [right]) => left.localeCompare(right)),
+      })
+    : '';
+  const cached = cacheFile ? downloadFiles.get(cacheKey) : undefined;
+  if (cached !== undefined) {
+    const res = cached;
     const { log } = getBaseToolsConfig();
-    log?.('info', { name: 'downloadFile', status: 'success', option, res, fromCache: true });
+    runRequestEffect(() =>
+      log?.('info', { name: 'downloadFile', status: 'success', option, res, fromCache: true }),
+    );
     return res;
   }
 
   const { tempFilePath } = await enhanceUniApi(downloadFileApi, 'downloadFile')(fillOption, config);
 
-  if (cacheFile) cache.downloadFiles[url] = tempFilePath;
+  if (cacheFile) downloadFiles.set(cacheKey, tempFilePath);
 
   return tempFilePath;
 }
@@ -134,6 +144,15 @@ export function uploadFile<T = string>(
         capture.response(response.data, response.statusCode,
           (response as unknown as { header?: Record<string, unknown> }).header);
         try {
+          const status = Number(response.statusCode);
+          if (!(status >= 200 && status < 300) && !hasResponseConfig) {
+            capture.networkError('http_failed');
+            throw {
+              errMsg: `uploadFile fail: HTTP ${status}`,
+              statusCode: status,
+              data: response.data,
+            };
+          }
           const data = transformUploadResponse<T>(response.data, config, capture.state);
           capture.finish(true);
           uploadOption.success?.(data);
