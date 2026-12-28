@@ -134,11 +134,49 @@ chatTask?.abort();
 | enableChunked | `boolean` | 否 | `false` | 是否开启流式传输 (如 SSE) |
 | responseType | `'text' \| 'arraybuffer' \| 'json'` | 否 | `'json'` | 普通请求的响应类型，开启流式请求时忽略 |
 | transformRequest | `(ctx: { url: string; method: RequestMethod; header: Record<string, string>; data?: D }) => Partial<{ url: string; header: Record<string, string>; data?: D }> \| Promise<...>` | 否 | - | 请求前的数据转换, 可用于加密 `header`、`data` 或重写 `url` |
-| transformResponse | `(data: unknown) => unknown` | 否 | - | 响应数据的转换, 如解密操作 |
+| transformResponse | `(response, context) => data` | 否 | - | 普通请求可异步转换响应 |
+| shouldRetry | `(response, context) => boolean \| Promise<boolean>` | 否 | - | 根据转换后的完整响应判断是否重试 |
+| maxRetries | `number` | 否 | `0` | 首次发送之外允许的重试次数，须为非负安全整数 |
 | onTaskReady | `(task: RequestTask) => void` | 否 | - | 普通和流式请求使用同一任务类型，可用于取消或提前结束流式请求 |
 | onMessage | `MessageCallback` | 否 | - | 接收已完成基础解析的 SSE 消息；使用流式请求时配置 |
 
 `responseType: 'arraybuffer'` 用于直接读取文件，HTTP 成功时返回原始 `ArrayBuffer`，不要求业务成功码，也不按 `resKey` 提取。工具库结合响应头及少量前缀探测 JSON，识别到符合 `codeKey/successKey/successCode` 配置的业务错误时，沿用原有拒绝、提示及登录失效处理，不要求存在消息字段。包含业务成功码的 JSON 文件仍保留原始字节；非 2xx 的二进制请求始终失败，即使正文包含业务成功码。合法 JSON 文件若与业务错误完全同形，仍需由服务端契约区分。
+
+### 普通请求的响应转换与重试
+
+每次收到响应后，工具库先等待 `transformResponse(response, context)` 完成，再把转换后的完整响应传给 `shouldRetry(response, context)`。两个回调都支持同步返回和 Promise。原来的单参数转换函数可继续使用。
+
+| context 字段 | 说明 |
+| --- | --- |
+| `header` | 当前响应头，字段名统一为小写，关闭日志时也能读取 |
+| `statusCode` | 当前 HTTP 状态码 |
+| `attempt` | 本次请求尝试序号，从 1 开始 |
+| `canRetry` | 是否还有剩余重试次数 |
+
+仅在还有剩余次数时调用 `shouldRetry`。返回 `true` 后，用原始参数重新执行 `transformRequest` 并发送请求。其余情况进入业务状态判断、登录失效处理和结果提取。网络失败、超时或钩子抛错会直接结束请求。请确认接口允许安全重发后再开启重试。
+
+```ts
+// 在已有请求配置中增加一次重试，refreshToken 更新 transformRequest 读取的凭证。
+request({
+  ...config,
+  maxRetries: 1,
+  async shouldRetry(response, { statusCode }) {
+    if (statusCode !== 401) return false;
+    await refreshToken();
+    return true;
+  },
+});
+```
+
+整个请求共用一份任务、一次加载提示和一条结束日志。`abort()` 会取消当前传输，并阻止等待中的钩子完成后再次发送。超时按单次传输计算。命中缓存时跳过响应转换和重试判断。只有最终业务成功的响应才写入缓存。
+
+日志的 `attemptCount` 表示调用底层请求 API 的尝试次数，包括调用时同步抛错的情况。命中缓存时为 0。`networkDurationMs` 累加各次网络传输耗时。
+
+非 2xx 响应的正文为空或无法解析为 JSON 时，若配置了 `shouldRetry` 且还有剩余次数，工具库会将原文（含空字符串）交给响应转换和重试判断。未开启重试、决定不重试或次数耗尽时，仍按原 HTTP 错误拒绝请求。
+
+`ReadableStream` 请求体只能消费一次。需要重试时，请在 `transformRequest` 中为每次发送创建新的流，避免直接复用同一个流。
+
+上传和 SSE 错误正文沿用同步转换。SSE 重连仍由 `reconnect` 配置控制。
 
 ### 缓存说明
 
@@ -220,7 +258,8 @@ Error 及其 cause 序列化时保留实际存在的字符串或数字 `code`；
 | network      | network_failed                   | 网络调用或正文接收失败                 |
 | network      | timeout / aborted                | 明确确认的超时或取消                   |
 | http         | http_failed                      | HTTP 错误响应无法按原有流程处理        |
-| response     | response_transform_failed        | transformResponse 同步抛错             |
+| response     | response_transform_failed        | transformResponse 抛错或异步拒绝 |
+| response     | response_retry_failed            | shouldRetry 抛错或异步拒绝 |
 | response     | response_result_failed           | 业务字段读取或结果提取失败             |
 | business     | business_failed / login_required | 按既有规则判定业务拒绝或登录失效       |
 

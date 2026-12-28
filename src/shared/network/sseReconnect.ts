@@ -1,5 +1,5 @@
-import { cloneDeep, isPlainObject } from 'es-toolkit';
 import { startTimer } from '../../ts/time';
+import { copyRequestData } from './requestRetry';
 import { SseStreamParser } from './SseStreamParser';
 import { createLogSnapshot } from './logSnapshot';
 import { filterRequestHeader } from './fetch';
@@ -67,17 +67,6 @@ export class SseTransportError extends Error {
   }
 }
 
-function copyRequestData(data: unknown): unknown {
-  if (typeof FormData !== 'undefined' && data instanceof FormData) {
-    const copy = new FormData();
-    data.forEach((value, key) => copy.append(key, value));
-    return copy;
-  }
-  if (typeof URLSearchParams !== 'undefined' && data instanceof URLSearchParams) return new URLSearchParams(data);
-  return isPlainObject(data) || Array.isArray(data) || data instanceof ArrayBuffer || ArrayBuffer.isView(data)
-    ? cloneDeep(data) : data;
-}
-
 type Failure = {
   context: Omit<SseReconnectContext, 'attempt' | 'retry' | 'lastEventId' | 'defaultRetry'>;
   info: Omit<RequestLogOptions, 'config'>;
@@ -105,7 +94,7 @@ export function requestReconnectingSse<T>(
     prepare(data: unknown): SsePreparedRequest | Promise<SsePreparedRequest>;
     transport: SseTransport;
     onTaskReady(task: SseReconnectTask): void;
-    responseFailure(body: unknown, status: number | undefined): {
+    responseFailure(body: unknown, status: number | undefined, header: Record<string, unknown>, attempt: number): {
       info: Omit<RequestLogOptions, 'config'>; relogin: boolean; msg: string;
     };
     log?: (level: 'info' | 'error', info: RequestLogInfo) => unknown;
@@ -269,7 +258,7 @@ export function requestReconnectingSse<T>(
               finish({ status: 'success', success: true }, 'completed'); return;
             }
             if (!acceptsSse(result.status, result.header)) {
-              const response = adapter.responseFailure(result.body, result.status);
+              const response = adapter.responseFailure(result.body, result.status, result.header, attempt);
               failure = { ...response, context: { reason: result.status !== 200 ? 'http' : 'response',
                 httpStatus: result.status, error: 'e' in response.info ? response.info.e : response.info.res } };
             } else {

@@ -117,7 +117,9 @@ chatTask?.abort();
 - `successCode: (number | string)[]` - 成功状态码列表
 - `reloginCode: (number | string)[]` - 登录过期状态码列表
 - `transformRequest?: (ctx: { url: string; method?: string; header: Record<string, string | number | boolean>; data?: D }) => Partial<{ url: string; header: Record<string, string | number | boolean>; data?: D }> | Promise<...>` - 请求前的数据转换, 可用于加密 `header`、`data` 或重写 `url`
-- `transformResponse?: (data: any) => any` - 响应数据的转换, 如解密操作
+- `transformResponse?: (response, context) => data` - 普通请求可异步转换响应
+- `shouldRetry?: (response, context) => boolean | Promise<boolean>` - 根据转换后的完整响应判断是否重试
+- `maxRetries?: number` - 首次发送之外允许的重试次数，须为非负安全整数，默认 `0`
 - `showLoading?: boolean | string` - 是否显示进度条，默认 `true`，支持字符串自定义文案
 - `toastError?: boolean` - 是否提示接口异常，默认 `true`
 - `cacheTime?: number` - 缓存时间，默认 `0` 不缓存 (单位毫秒)
@@ -131,6 +133,38 @@ chatTask?.abort();
 `cacheTime > 0` 时，相同请求在有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。缓存命中后仍按当前配置判断业务成功与否并提取结果。
 
 ArrayBuffer 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。缓存按请求地址、参数、方法、请求头和响应选项区分，二进制缓存命中后仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
+
+### 普通请求的响应转换与重试
+
+每次收到响应后，工具库先等待 `transformResponse(response, context)` 完成，再把转换后的完整响应传给 `shouldRetry(response, context)`。两个回调都支持同步返回和 Promise。原来的单参数转换函数可继续使用。
+
+| context 字段 | 说明 |
+| --- | --- |
+| `header` | 当前响应头，字段名统一为小写，关闭日志时也能读取 |
+| `statusCode` | 当前 HTTP 状态码 |
+| `attempt` | 本次请求尝试序号，从 1 开始 |
+| `canRetry` | 是否还有剩余重试次数 |
+
+仅在还有剩余次数时调用 `shouldRetry`。返回 `true` 后，用原始参数重新执行 `transformRequest` 并发送请求。其余情况进入业务状态判断、登录失效处理和结果提取。网络失败、超时或钩子抛错会直接结束请求。请确认接口允许安全重发后再开启重试。
+
+```ts
+// 在已有请求配置中增加一次重试，refreshToken 更新 transformRequest 读取的凭证。
+request({
+  ...config,
+  maxRetries: 1,
+  async shouldRetry(response, { statusCode }) {
+    if (statusCode !== 401) return false;
+    await refreshToken();
+    return true;
+  },
+});
+```
+
+整个请求共用一份任务、一次加载提示和一条结束日志。`abort()` 会取消当前传输，并阻止等待中的钩子完成后再次发送。超时按单次传输计算。命中缓存时跳过响应转换和重试判断。只有最终业务成功的响应才写入缓存。
+
+日志的 `attemptCount` 表示调用底层请求 API 的尝试次数，包括调用时同步抛错的情况。命中缓存时为 0。`networkDurationMs` 累加各次网络传输耗时。
+
+上传和 SSE 错误正文沿用同步转换。SSE 重连仍由 `reconnect` 配置控制。
 
 ## 返回值
 
@@ -176,7 +210,8 @@ Error 及其 cause 序列化时保留实际存在的字符串或数字 `code`；
 | network      | network_failed                   | 网络调用或正文接收失败                 |
 | network      | timeout / aborted                | 明确确认的超时或取消                   |
 | http         | http_failed                      | HTTP 错误响应无法按原有流程处理        |
-| response     | response_transform_failed        | transformResponse 同步抛错             |
+| response     | response_transform_failed        | transformResponse 抛错或异步拒绝 |
+| response     | response_retry_failed            | shouldRetry 抛错或异步拒绝 |
 | response     | response_result_failed           | 业务字段读取或结果提取失败             |
 | business     | business_failed / login_required | 按既有规则判定业务拒绝或登录失效       |
 

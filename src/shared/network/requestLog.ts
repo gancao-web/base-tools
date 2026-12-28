@@ -23,6 +23,7 @@ export type RequestFailureCode =
   | 'http_failed'
   | 'response_parse_failed'
   | 'response_transform_failed'
+  | 'response_retry_failed'
   | 'response_result_failed'
   | 'sse_message_handler_failed'
   | 'business_failed'
@@ -30,6 +31,7 @@ export type RequestFailureCode =
 
 export type RequestLogInfo = {
   name: string;
+  attemptCount?: number;
   requestType?: RequestType;
   files?: UploadLogFile[];
   closeReason?: SseCloseReason;
@@ -52,7 +54,7 @@ export type RequestLogInfo = {
 };
 
 export type RequestLogOptions = {
-  /** 开启重连时的实际连接尝试总数。 */
+  /** 普通请求调用底层 API 的尝试次数（含同步抛错），或 SSE 重连时的连接尝试总数。 */
   attemptCount?: number;
   requestType?: RequestType;
   files?: UploadLogFile[];

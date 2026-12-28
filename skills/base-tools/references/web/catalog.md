@@ -22,7 +22,7 @@
 
 ###### response
 - 来源: `src/shared/network/response.ts`
-- 导出: `ApiResponseConfig`、`ApiResponseConfigOptions`、`getResponseResult`、`getResponseValue`、`ResponseKey`、`ResponseTransformer`
+- 导出: `ApiResponseConfig`、`ApiResponseConfigOptions`、`getResponseResult`、`getResponseValue`、`RequestResponseOptions`、`RequestResponseTransformer`、`ResponseKey`、`ResponseTransformer`、`TransformResponseContext`
 
 ###### webSocketTypes
 - 来源: `src/shared/network/webSocketTypes.ts`
