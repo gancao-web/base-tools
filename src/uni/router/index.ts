@@ -1,4 +1,5 @@
 import { getBaseToolsConfig } from '../index';
+import { appendUrlParam } from '../../ts/url/param';
 
 const cache = {
   lastUrl: '', // 最近一次打开的页面
@@ -9,6 +10,7 @@ const cache = {
  * 打开界面
  * - 需在入口文件初始化应用配置 setBaseToolsConfig({onBeforeHref, pathWebview, isTabBar})
  * @param url 页面路径,包含参数
+ * HTTP(S) 外链通过 `url` 查询参数传入配置的 pathWebview 页面。
  * @param config 配置项
  * @param config.needLogin 是否校验登录 (未登录则自动跳登, 触发toLogin回调)
  * @param config.mode 打开方式: 'redirectTo' | 'reLaunch' | 默认'navigateTo'
@@ -31,13 +33,12 @@ export function href(
   // 页面跳转前的回调 (返回false,则阻止跳转)
   if (onBeforeHref && onBeforeHref(url) === false) return;
 
-  // http开头的路径以webview的方式打开
-  if (url.startsWith('http')) {
-    return uni.navigateTo({ url: pathWebview });
-  }
-
   // 登录校验 (未登录, 则自动跳登)
   if (needLogin && !checkLogin()) return;
+
+  const external = /^https?:\/\//i.test(url);
+  if (external && !pathWebview) return;
+  const targetUrl = external ? appendUrlParam(pathWebview, { url }) : url;
 
   // 相同的界面不可在短时间内重复打开 (避免快速点击或接口并发调用)
   const now = Date.now();
@@ -49,18 +50,18 @@ export function href(
   cache.lastUrl = url;
   cache.lastTime = now;
 
-  if (isTabBar(url)) {
+  if (isTabBar(targetUrl)) {
     // 首页tab
-    return uni.switchTab({ url });
+    return uni.switchTab({ url: targetUrl });
   } else if (mode === 'redirectTo') {
     // 关闭当前页面, 打开新界面
-    return uni.redirectTo({ url });
+    return uni.redirectTo({ url: targetUrl });
   } else if (mode === 'reLaunch') {
     // 关闭之前的所有页, 打开新界面
-    return uni.reLaunch({ url });
+    return uni.reLaunch({ url: targetUrl });
   } else {
     // 保留当前页面, 打开新界面
-    return uni.navigateTo({ url });
+    return uni.navigateTo({ url: targetUrl });
   }
 }
 

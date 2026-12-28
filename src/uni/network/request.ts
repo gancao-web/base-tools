@@ -1,5 +1,6 @@
 import { isPlainObject } from 'es-toolkit';
 import { startTimer, type Timer } from '../../ts/time';
+import { createRequestAttempts } from '../../shared/network/requestRetry';
 import { createLogSnapshot } from '../../shared/network/logSnapshot';
 import { resolveArrayBufferResponse } from '../../shared/network/arrayBufferResponse';
 import { getBaseToolsConfig } from '../config';
@@ -18,7 +19,7 @@ import {
   getResponseResult,
   getResponseValue,
   type ApiResponseConfig,
-  type ResponseTransformer,
+  type RequestResponseOptions,
 } from '../../shared/network/response';
 import {
   createFetchRequest,
@@ -60,10 +61,10 @@ export type TransformRequestResult<D extends RequestData = RequestData> = Partia
  */
 export type RequestConfig<D extends RequestData = RequestData> = Partial<RequestConfigBase<D>>;
 
-type UniRequestOptions = Omit<UniApp.RequestOptions, 'success' | 'fail' | 'complete' | 'data'>;
+type UniRequestOptions = Omit<UniApp.RequestOptions, 'success' | 'fail' | 'complete' | 'data' | 'enableChunked'>;
 type RequestResponseConfig = UniRequestOptions &
   ApiResponseConfig &
-  ResponseTransformer<UniApp.RequestSuccessCallbackResult['data']>;
+  RequestResponseOptions<UniApp.RequestSuccessCallbackResult['data']>;
 
 /**
  * 自定义请求的配置 (接口字段参数必填)
@@ -127,7 +128,11 @@ type RequestLogConfig = {
 /** 请求缓存 */
 const requestCache = new Map<
   string,
-  { res: unknown; expire: number; header?: Record<string, unknown> }
+  {
+    res: unknown;
+    expire: number;
+    header?: Record<string, unknown>;
+  }
 >();
 
 /**
@@ -224,7 +229,8 @@ export function request<T = unknown, D extends RequestData = RequestData>(
       onResponseHeaders: native ? undefined : (header, statusCode) => {
         for (const callback of headerListeners) runRequestEffect(() => callback({ header, statusCode }));
       },
-      responseFailure: (body, status) => getSseResponseFailure(body, status, config),
+      responseFailure: (body, status, header, attempt) =>
+        getSseResponseFailure(body, status, config, header, attempt),
       log: app.log,
       showLoading: () => uni.showLoading(typeof config.showLoading === 'string' ? { title: config.showLoading } : {}),
       hideLoading: () => uni.hideLoading(),
@@ -249,6 +255,8 @@ export function request<T = unknown, D extends RequestData = RequestData>(
       cacheTime,
       transformRequest,
       transformResponse,
+      shouldRetry,
+      maxRetries,
       onTaskReady,
       onMessage,
       logExtra: _logExtra,
@@ -256,10 +264,15 @@ export function request<T = unknown, D extends RequestData = RequestData>(
     } = config;
     let logConfig: RequestLogConfig = config;
     let httpTimer: Timer | undefined;
+    let previousTimer: Timer | undefined;
     let httpStatus: number | undefined;
     let responseHeader: Record<string, unknown> | undefined;
     let businessCode: unknown;
     let finalized = false;
+    let loading = false;
+    const attempts = createRequestAttempts(data, enableChunked ? 0 : maxRetries);
+    let activeTask: UniApp.RequestTask | undefined;
+    const retryHeaderListeners = new Set<Parameters<UniApp.RequestTask['onHeadersReceived']>[0]>();
     const captureLog = !!getBaseToolsConfig().log;
     let streamAborted = false;
     let streamParser: SSEParser | undefined;
@@ -275,6 +288,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
       runRequestEffect(() =>
         logRequestInfo({
           config: logConfig,
+          attemptCount: enableChunked ? undefined : attempts.count,
           httpTimer,
           httpStatus,
           responseHeader,
@@ -283,13 +297,15 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         }),
       );
     };
-    const execute = async () => {
-      // 先保存调用方参数，原生和 H5 请求均记录转换前的独立快照。
-      if (captureLog)
+    const executeAttempt = async () => {
+      httpStatus = undefined;
+      responseHeader = undefined;
+      if (!attempts.count && captureLog)
         runRequestEffect(() => {
           logConfig = { ...config, data: createLogSnapshot(data) };
         });
-      let fillData = isPlainObject(data) ? filterRequestData(data as Record<string, any>) : data;
+      const input = attempts.prepare();
+      let fillData = isPlainObject(input) ? filterRequestData(input as Record<string, any>) : input;
       let fillHeader = filterRequestHeader(header);
       let fillUrl = url;
       if (transformRequest) {
@@ -300,6 +316,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
             header: { ...fillHeader },
             data: fillData as D,
           })) || {};
+        if (finalized) return;
         if (transformed.url !== undefined) fillUrl = transformed.url;
         if (transformed.header !== undefined) fillHeader = filterRequestHeader(transformed.header);
         if (transformed.data !== undefined)
@@ -315,22 +332,23 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         header: fillHeader,
         method: config.method || 'GET',
       };
-      const isCache = !enableChunked && cacheTime && cacheTime > 0;
+      // 二进制等非 JSON 请求体无法用 JSON.stringify 区分内容，直接跳过内存缓存。
+      const cacheableData =
+        fillData === undefined || fillData === null || typeof fillData === 'string' ||
+        Array.isArray(fillData) || isPlainObject(fillData);
+      const isCache = !enableChunked && cacheTime && cacheTime > 0 && cacheableData;
       const isArrayBuffer = nativeConfig.responseType === 'arraybuffer';
-      // 二进制缓存不能与同地址 JSON 请求或其他用户、方法的请求混用。
+      // 所有响应类型均按实际请求区分缓存，避免不同账号、方法之间串用结果。
       const cacheKey = isCache
-        ? JSON.stringify(
-            isArrayBuffer
-              ? {
-                  url: fillUrl,
-                  data: fillData,
-                  method: config.method || 'GET',
-                  header: fillHeader,
-                  responseType: nativeConfig.responseType,
-                  dataType: nativeConfig.dataType,
-                }
-              : { url: fillUrl, data: fillData },
-          )
+        ? JSON.stringify({
+            url: fillUrl,
+            data: fillData,
+            method: config.method || 'GET',
+            header: fillHeader,
+            responseType: nativeConfig.responseType,
+            dataType: nativeConfig.dataType,
+            withCredentials: nativeConfig.withCredentials,
+          })
         : '';
       const completeResponse = (
         response: unknown,
@@ -381,18 +399,12 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           else if (toastError && (msg || !binary)) runRequestEffect(() => toast(msg, 2000));
         }
       };
-      if (isCache) {
+      if (isCache && !attempts.count) {
         const cached = requestCache.get(cacheKey);
         if (cached && cached.expire > Date.now()) {
           const { res } = cached;
           try {
-            if (isArrayBuffer) {
-              completeResponse(res, true, cached.header);
-              return;
-            }
-            const result = getResponseResult(res, resKey) as T;
-            businessCode = getResponseValue(res, codeKey);
-            finish({ status: 'success', success: true, fromCache: true, res }, result);
+            completeResponse(res, true, cached.header);
           } catch (e) {
             finish({
               status: 'fail',
@@ -407,10 +419,12 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         }
         requestCache.delete(cacheKey);
       }
-      if (showLoading)
+      if (showLoading && !loading) {
+        loading = true;
         runRequestEffect(() =>
           uni.showLoading(typeof showLoading === 'string' ? { title: showLoading } : {}),
         );
+      }
 
       // uni.request 在 H5 端基于 XHR，无法读取响应流；仅 H5 流式请求改用 Fetch。
       if (enableChunked && getPlatformUni() === 'web') {
@@ -518,7 +532,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           if (!response.ok || !isSseResponseHeader(responseHeader)) {
             const text = await response.text();
             httpTimer?.end();
-            const { info, relogin, msg } = getSseResponseFailure(text, httpStatus, config);
+            const { info, relogin, msg } = getSseResponseFailure(text, httpStatus, config, responseHeader);
             finish(info);
             if (showLoading) runRequestEffect(() => uni.hideLoading());
             if (relogin) runRequestEffect(() => toLogin());
@@ -590,7 +604,8 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           failureStage: 'response',
           failureCode: 'response_parse_failed',
         });
-      if (captureLog) httpTimer = startTimer();
+      previousTimer = httpTimer;
+      httpTimer = attempts.start(captureLog);
       const task = uni.request({
         ...nativeConfig,
         // 原生流式请求默认接收二进制响应；显式配置仍优先，普通请求保持宿主默认值。
@@ -599,19 +614,20 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         url: fillUrl,
         data: fillData,
         header: fillHeader,
-        success: (xhr) => {
-          if (finalized) return;
+        success: async (xhr) => {
+          if (finalized || transportEnded) return;
           transportEnded = true;
+          activeTask = undefined;
           httpTimer?.end();
           clearTimeout(streamTimeoutId);
           httpStatus = xhr.statusCode;
-          if (captureLog || enableChunked || isArrayBuffer)
+          if (captureLog || enableChunked || isArrayBuffer || transformResponse || shouldRetry)
             responseHeader = { ...responseHeader, ...xhr.header };
           if (enableChunked && rejectedStream()) {
             // 分块请求结束时，宿主可能仅返回空缓冲区占位，正文仍需使用已收集的分块。
             const hasBody = xhr.data instanceof ArrayBuffer ? xhr.data.byteLength > 0 : !!xhr.data;
             const body = hasBody ? xhr.data : nonStreamBody + errorDecoder.decode();
-            const { info, relogin, msg } = getSseResponseFailure(body, httpStatus, config);
+            const { info, relogin, msg } = getSseResponseFailure(body, httpStatus, config, responseHeader);
             finish(info);
             if (showLoading) runRequestEffect(() => uni.hideLoading());
             if (relogin) runRequestEffect(() => toLogin());
@@ -648,11 +664,25 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           let res = xhr.data;
           let failureCode: RequestFailureCode = 'response_transform_failed';
           try {
-            res = transformResponse ? transformResponse(xhr.data) : xhr.data;
+            const context = attempts.context(responseHeader, xhr.statusCode);
+            res = transformResponse ? await transformResponse(xhr.data, context) : xhr.data;
+            if (finalized) return;
+            if (context.canRetry && shouldRetry) {
+              failureCode = 'response_retry_failed';
+              const retry = await shouldRetry(res, context);
+              if (finalized) return;
+              if (retry === true) {
+                // 原生传输已结束，下一次从原始参数开始，沿用同一个任务和 Promise。
+                previousTimer = httpTimer;
+                executeAttempt().catch(prepareFailed);
+                return;
+              }
+            }
             failureCode = 'response_result_failed';
             completeResponse(res);
           } catch (e) {
-            // 原生回调里的异常无法由 execute().catch 捕获。
+            // 原生回调中的同步异常和异步拒绝都在这里结束。
+            if (finalized) return;
             finish({
               status: 'fail',
               success: false,
@@ -670,7 +700,9 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           }
         },
         fail(e) {
-          if (finalized) return;
+          if (finalized || transportEnded) return;
+          transportEnded = true;
+          activeTask = undefined;
           httpTimer?.end();
           // 只识别宿主约定的明确通知，不用模糊关键词推测。
           const failureCode: RequestFailureCode =
@@ -686,6 +718,11 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         },
       });
       nativeTask = task;
+      if (!enableChunked && !transportEnded) {
+        activeTask = task;
+        for (const listener of retryHeaderListeners)
+          runRequestEffect(() => task.onHeadersReceived?.(listener));
+      }
       // timeout 为 0 仅禁用本库的定时器，传给 uni.request 的配置仍受宿主平台限制。
       if (enableChunked && !finalized && config.timeout !== 0) {
         // 库的传输超时只覆盖在途连接，EOF 后不等待业务消息处理。
@@ -770,10 +807,47 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           oldAbort();
         };
       }
-      // 任务已发送；通知回调失败不能把请求改记为准备失败。
-      runRequestEffect(() => onTaskReady?.(requestTask));
+      // 重试期间保持同一个公开任务，取消和响应头监听始终指向当前传输。
+      if (!enableChunked && maxRetries && onTaskReady) {
+        if (attempts.count > 1) return;
+        const logicalTask: RequestTask = {
+          complete() {},
+          fail() {},
+          abort() {
+            if (finalized) return;
+            const e = { errMsg: 'request:fail abort' };
+            finish({ status: 'fail', success: false, e, failureStage: 'network', failureCode: 'aborted' });
+            runRequestEffect(() => activeTask?.abort());
+            if (loading) runRequestEffect(() => uni.hideLoading());
+          },
+          onHeadersReceived(listener) {
+            retryHeaderListeners.add(listener);
+            activeTask?.onHeadersReceived?.(listener);
+          },
+          offHeadersReceived(listener) {
+            retryHeaderListeners.delete(listener);
+            activeTask?.offHeadersReceived?.(listener);
+          },
+        };
+        runRequestEffect(() => onTaskReady(logicalTask));
+      } else {
+        // 没有重试时保留原生任务。传输结束后，仍可取消尚未完成的异步转换。
+        if (!enableChunked && transformResponse && onTaskReady) {
+          const abort = requestTask.abort.bind(requestTask);
+          requestTask.abort = () => {
+            if (finalized) return;
+            if (!transportEnded) return abort();
+            finish({
+              status: 'fail', success: false, e: { errMsg: 'request:fail abort' },
+              failureStage: 'network', failureCode: 'aborted',
+            });
+            if (loading) runRequestEffect(() => uni.hideLoading());
+          };
+        }
+        runRequestEffect(() => onTaskReady?.(requestTask));
+      }
     };
-    execute().catch((e) => {
+    const prepareFailed = (e: unknown) => {
       if (finalized) return;
       // 同步发送失败没有网络传输，不补造 duration。
       finish({
@@ -782,14 +856,15 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         e,
         failureStage: 'prepare',
         failureCode: 'request_prepare_failed',
-        httpTimer: undefined,
+        httpTimer: previousTimer,
       });
-      if (showLoading) runRequestEffect(() => uni.hideLoading());
+      if (loading) runRequestEffect(() => uni.hideLoading());
       if (toastError)
         runRequestEffect(() =>
           toast(`请求失败: ${e instanceof Error ? e.message : JSON.stringify(e)}`, 2000),
         );
-    });
+    };
+    executeAttempt().catch(prepareFailed);
   });
 }
 

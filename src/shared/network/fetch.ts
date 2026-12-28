@@ -124,36 +124,27 @@ export async function handleFetchStreamResponse(
   }
 }
 
-/** 按指定响应类型读取 Fetch 响应，并兼容 HTTP 异常中的 JSON 业务响应。 */
+/** 保留非 JSON 错误的正文及 HTTP 异常，交由调用方在重试判断后处理。 */
 export async function parseFetchResponse(
   response: Response,
   responseType: string,
-  onBodyRead?: (body?: unknown) => void,
+  onBodyRead?: () => void,
 ) {
-  if (!response.ok) {
-    const text = await response.text();
-    onBodyRead?.(text);
-
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error(`HTTP Error ${response.status}: ${text || response.statusText}`);
-    }
-  }
-
-  if (responseType === 'arraybuffer') {
-    const body = await response.arrayBuffer();
+  if (response.ok && responseType === 'arraybuffer') {
+    const data = await response.arrayBuffer();
     onBodyRead?.();
-    return body;
+    return { data };
   }
 
   const text = await response.text();
   onBodyRead?.();
-  if (responseType === 'text') return text;
+  if (response.ok && responseType === 'text') return { data: text };
   try {
-    return JSON.parse(text);
+    return { data: JSON.parse(text) };
   } catch {
-    return text;
+    if (response.ok) return { data: text };
+    const httpError = new Error(`HTTP Error ${response.status}: ${text || response.statusText}`);
+    return { data: text, httpError };
   }
 }
 

@@ -1,4 +1,4 @@
-import { getBaseToolsConfig, enhanceUniApi } from '../index';
+import { enhanceUniApi } from '../index';
 
 /**
  * 打开另一个小程序
@@ -84,40 +84,28 @@ export async function authorize(
   content: string,
   option?: Omit<UniApp.ShowModalOptions, 'content'>,
 ) {
-  const { log } = getBaseToolsConfig();
-
   const setting = await getSetting();
 
   // 已开启权限
   if (setting.authSetting[scope]) return;
 
-  // 引导开启权限 (只是引导,无法知道用户最终是否同意授权,需再次调用authorize才知道)
-  uni.authorize({
-    scope,
-    fail(e) {
-      // 用户拒绝授权后，短期内调用uni.authorize不会再出现授权弹窗，而是直接进入这里的fail, 此时需自行showModal提醒
-      log?.('info', {
-        name: 'authorize',
-        status: 'fail',
-        desc: 'showModal openSetting..',
-        option: { scope },
-        e,
-      });
-      uni.showModal({
-        ...option,
-        content,
-        success: (res) => {
-          log?.('info', {
-            name: 'authorize.openSetting',
-            status: res.confirm ? 'success' : 'fail',
-            option: { scope },
-          });
-          if (res.confirm) uni.openSetting();
-        },
-      });
-    },
-  });
+  try {
+    await enhanceUniApi(uni.authorize, 'authorize')({ scope }, { toastError: false });
+    return;
+  } catch {
+    // 授权被拒绝后引导打开设置；等待返回结果，让同一次业务操作能够继续。
+    const choice = await enhanceUniApi(uni.showModal, 'authorize.showModal')(
+      { ...option, content },
+      { toastError: false },
+    );
+    if (choice.confirm) {
+      const settings = await enhanceUniApi(uni.openSetting, 'authorize.openSetting')(
+        {},
+        { toastError: false },
+      );
+      if (settings.authSetting[scope]) return;
+    }
+  }
 
-  // 未开启权限, 触发失败回调 (用户未授权,已引导用户开启权限)
   throw new Error('User not authorized, guided to enable permission');
 }

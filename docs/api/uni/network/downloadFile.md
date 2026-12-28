@@ -30,7 +30,7 @@ const tempFilePath = await downloadFile(
 
 - `option?: object` - 可选配置项：
   - `url: string` - 文件地址，支持网络地址和相对路径（会自动拼接hostFile配置）
-  - `cacheFile: boolean` - 是否启用缓存，相同地址的文件优先使用已下载的缓存，默认为 `true`
+  - `cacheFile: boolean` - 是否启用缓存，按补全后的实际 URL 和显式请求头区分已下载文件，默认为 `true`
 - `config?: object` - 可选配置项：
   - `showLoading: string` - 下载时显示的加载提示文本
   - `toastSuccess: string` - 下载成功时的提示文本

@@ -144,8 +144,9 @@ function getOSSSegs(type: string, option?: Record<string, unknown> | number | st
  */
 function getWatermark(w?: OSSWatermarkOption) {
   if (!w) return '';
-  if (w.image) w.image = toBase64Url(w.image);
-  if (w.text) w.text = toBase64Url(w.text);
-  if (w.type) w.type = toBase64Url(w.type);
-  return getOSSSegs('watermark', w);
+  const encoded = { ...w };
+  if (w.image) encoded.image = toBase64Url(w.image);
+  if (w.text) encoded.text = toBase64Url(w.text);
+  if (w.type) encoded.type = toBase64Url(w.type);
+  return getOSSSegs('watermark', encoded);
 }

@@ -2,7 +2,8 @@ import { SSEParser, type MessageCallback } from '../../ts/buffer/SSEParser';
 import PolyfillTextDecoder from '../../ts/buffer/PolyfillTextDecoder';
 import { createLogSnapshot } from './logSnapshot';
 import { runRequestEffect, serializeRequestError, type RequestLogInfo, type RequestLogOptions } from './requestLog';
-import { getResponseValue, type ApiResponseConfig, type ResponseTransformer } from './response';
+import { createResponseContext } from './requestRetry';
+import { getResponseValue, type ApiResponseConfig, type RequestResponseTransformer } from './response';
 
 /** 流式终态控制；旧模式仅建流后有效，重连模式控制整个逻辑订阅。终态后及普通请求调用无效果。 */
 export type SseTaskControl = {
@@ -29,7 +30,9 @@ export function isSseResponseHeader(header?: Record<string, unknown>) {
 export function getSseResponseFailure<Input>(
   body: unknown,
   httpStatus: number | undefined,
-  config: ApiResponseConfig & ResponseTransformer<Input>,
+  config: ApiResponseConfig & RequestResponseTransformer<Input>,
+  header?: Record<string, unknown>,
+  attempt = 1,
 ) {
   let res = body instanceof ArrayBuffer ? new PolyfillTextDecoder().decode(body) : body;
   if (typeof res === 'string') {
@@ -51,7 +54,15 @@ export function getSseResponseFailure<Input>(
   let msg = httpFailed ? `HTTP Error ${httpStatus}` : 'Expected an SSE response';
   try {
     if (!httpFailed) info.failureCode = 'response_transform_failed';
-    res = config.transformResponse ? config.transformResponse(res as Input) : res;
+    if (config.transformResponse) {
+      const context = createResponseContext(header, httpStatus ?? 0, attempt, false);
+      res = config.transformResponse(res as Input, context);
+      // SSE 错误处理保持同步，不把异步结果当作业务响应，也不遗留未处理的拒绝。
+      if (res instanceof Promise) {
+        runRequestEffect(() => res);
+        throw new TypeError('SSE transformResponse must be synchronous');
+      }
+    }
     info.res = res;
     if (!httpFailed) info.failureCode = 'response_result_failed';
     const businessCode = getResponseValue(res, config.codeKey);

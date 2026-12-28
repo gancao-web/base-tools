@@ -138,8 +138,8 @@ export function toThousandth(str: number | string): string {
 }
 
 /**
- * 阿拉伯数字转中文整数（忽略小数；支持负数）。
- * @param num 输入的数字或数字字符串（小数部分将被丢弃）
+ * 阿拉伯数字转中文整数（忽略小数；支持负数，绝对值须小于 10^16）。
+ * @param num 输入的数字或数字字符串（小数部分将被丢弃）；number 的整数部分须为安全整数，更大值请传字符串
  * @returns 中文数字字符串；非法输入返回空字符串
  * @example
  * toChineseNum(123456);   // "十二万三千四百五十六"
@@ -147,8 +147,16 @@ export function toThousandth(str: number | string): string {
  * `第${toChineseNum(123)}条` // "第一百二十三条"
  */
 export function toChineseNum(num: number | string) {
-  const numInt = Math.trunc(+num);
-  if (numInt === 0) return '零';
+  if (typeof num === 'number' && !Number.isSafeInteger(Math.trunc(num))) return '';
+  let value: BigNumber;
+  try {
+    value = new BigNumber(String(num));
+  } catch {
+    return '';
+  }
+  if (!value.isFinite() || value.abs().gte('1e16')) return '';
+  const numInt = value.integerValue(BigNumber.ROUND_DOWN);
+  if (numInt.isZero()) return '零';
 
   const digit = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   const unit = ['', '十', '百', '千'];
@@ -173,27 +181,30 @@ export function toChineseNum(num: number | string) {
 
   let res = '';
   let sectionIndex = 0;
-  let n = Math.abs(numInt);
+  let n = numInt.abs();
+  let needZero = false;
 
-  while (n > 0) {
-    const seg = n % 10000;
-    n = Math.floor(n / 10000);
+  while (n.gt(0)) {
+    const seg = n.mod(10000).toNumber();
+    n = n.idiv(10000);
     if (seg) {
       const segStr = section4(seg);
+      if (res && (needZero || seg % 10 === 0)) res = `零${res}`;
       res = segStr + (sectionIndex ? bigUnit[sectionIndex] : '') + res;
-    } else if (res && !res.startsWith('零')) {
-      res = `零${res}`;
+      needZero = seg < 1000;
+    } else if (res) {
+      needZero = true;
     }
     sectionIndex++;
   }
 
   res = res.replace(/^一十/, '十');
 
-  return numInt < 0 ? `负${res}` : res;
+  return numInt.isNegative() ? `负${res}` : res;
 }
 
 /**
- * 金额转中文大写（支持角/分/厘，精度控制）。
+ * 金额转中文大写（支持角/分/厘，精度控制，舍入后整数部分须小于 10^16）。
  * @param amount 金额（支持 number | string），非法或非有限数返回空串
  * @param opts 配置项
  * @param opts.precision 保留小数位（0~3），对应：0无小数、1角、2角分、3角分厘；默认 2
@@ -227,8 +238,9 @@ export function toChineseCurrency(
   if (!bn.isFinite()) return '';
 
   // 2. 转字符串并拆分整数/小数
-  const s = bn.toFixed(dp, rm);
-  const sign = s.startsWith('-') ? '负' : '';
+  const rounded = bn.decimalPlaces(dp, rm);
+  const s = rounded.toFixed(dp);
+  const sign = rounded.isNegative() && !rounded.isZero() ? '负' : '';
   const [intStr, decStr = ''] = s.replace(/^-/, '').split('.');
 
   // 3. 数字与大写映射
@@ -262,17 +274,19 @@ export function toChineseCurrency(
   } else {
     let n = intNum.abs();
     let sectionIndex = 0;
+    let needZero = false;
     while (n.gt(0)) {
+      if (sectionIndex >= bigUnit.length) return '';
       const seg = n.mod(10000);
       n = n.idiv(10000);
       if (seg.gt(0)) {
         const segStr = section4(seg);
-        const needZero =
-          res && !res.startsWith(digit[0]) && (seg.lt(1000) || seg.mod(1000).isZero());
+        if (res && (needZero || seg.mod(10).isZero())) res = digit[0] + res;
         const bu = sectionIndex ? bigUnit[sectionIndex] : '';
-        res = segStr + bu + (needZero ? digit[0] : '') + res;
-      } else if (res && !res.startsWith(digit[0])) {
-        res = digit[0] + res;
+        res = segStr + bu + res;
+        needZero = seg.lt(1000);
+      } else if (res) {
+        needZero = true;
       }
       sectionIndex++;
     }

@@ -1,9 +1,34 @@
 import { getObjectValue } from '../../ts/object';
 
-/** 响应转换配置。默认保持输入、输出类型一致。 */
+/** 上传及 SSE 错误响应继续使用同步转换。 */
 export type ResponseTransformer<Input = unknown, Output = Input> = {
   /** 响应数据的转换。 */
   transformResponse?: (response: Input) => Output;
+};
+
+/** 普通 HTTP 请求的当次响应信息。 */
+export type TransformResponseContext = {
+  /** 响应头名称统一为小写。 */
+  readonly header: Record<string, unknown>;
+  readonly statusCode: number;
+  /** 当前请求尝试序号，从 1 开始。 */
+  readonly attempt: number;
+  /** 当前是否还有重试次数。 */
+  readonly canRetry: boolean;
+};
+
+export type RequestResponseTransformer<Input = unknown, Output = Input> = {
+  /** 在判断业务状态前转换响应，支持原有单参数同步函数。 */
+  transformResponse?: (response: Input, context: TransformResponseContext) => Output | Promise<Output>;
+  /** 仅在还有重试次数时调用，接收转换后的完整响应。 */
+  shouldRetry?: (response: Output, context: TransformResponseContext) => boolean | Promise<boolean>;
+  /** 首次发送之外允许的重试次数，默认 0。 */
+  maxRetries?: number;
+};
+
+/** 保留动态开关和二次封装的类型兼容性。SSE 重连由 reconnect 独立控制。 */
+export type RequestResponseOptions<Input> = RequestResponseTransformer<Input> & {
+  enableChunked?: boolean;
 };
 
 /** 响应字段路径。可声明多个候选路径，按顺序取第一个非 null、非 undefined 的值。 */

@@ -67,16 +67,17 @@ export function isNumeric(
   const { negative = false, decimal = 2, thousands = false, leadZero = false } = options || {};
 
   if (value === null || value === undefined || value === '') return false;
+  if (!Number.isInteger(decimal) || decimal < 0) return false;
   const str = String(value).trim();
 
   const sign = negative && str.startsWith('-') ? '-' : '';
   const body = sign ? str.slice(1) : str;
 
-  const thousandsPart = thousands ? '(?:[1-9]\\d{0,2}(,\\d{3})*|0)' : '(?:\\d+)';
+  const plainInt = leadZero ? '\\d+' : '(?:0|[1-9]\\d*)';
+  const groupedInt = leadZero ? '\\d{1,3}(?:,\\d{3})+' : '[1-9]\\d{0,2}(?:,\\d{3})+';
+  const intPart = thousands ? `(?:${plainInt}|${groupedInt})` : plainInt;
 
-  const intPart = thousands ? thousandsPart : leadZero ? '(?:\\d+)' : '(?:0|[1-9]\\d*)';
-
-  const fracPart = decimal === 0 ? '' : `(\\.\\d{1,${decimal}})`;
+  const fracPart = decimal === 0 ? '' : `(?:\\.\\d{1,${decimal}})?`;
 
   const pattern = `^${intPart}${fracPart}$`;
   const reg = new RegExp(pattern);
@@ -474,39 +475,24 @@ function isIPv4(s: string) {
  */
 export function isIPv6(s: string): boolean {
   const v = String(s ?? '').trim();
-  if (v === '') return false;
+  if (!/^[0-9a-fA-F:.]+$/.test(v)) return false;
 
+  let address = v;
   const lastColon = v.lastIndexOf(':');
-  if (lastColon !== -1 && v.includes('.')) {
-    const ipv6Part = v.slice(0, lastColon);
+  if (v.includes('.')) {
+    if (lastColon === -1) return false;
     const ipv4Part = v.slice(lastColon + 1);
-    return isIPv6(ipv6Part) && isIPv4(ipv4Part);
+    if (!isIPv4(ipv4Part)) return false;
+    // IPv4 尾部占两个 16 位段，替换后统一校验总段数与压缩语法。
+    address = `${v.slice(0, lastColon + 1)}0:0`;
   }
 
-  const dblColonCount = (v.match(/::/g) || []).length;
-  if (dblColonCount > 1) return false;
-
-  const segments = v.split(':');
-  if (v.startsWith('::')) segments.shift();
-  if (v.endsWith('::')) segments.pop();
-  const segmentsFiltered = segments.filter((seg) => seg !== '');
-
-  if (dblColonCount === 0 && segmentsFiltered.length !== 8) return false;
-  if (dblColonCount === 1 && segmentsFiltered.length >= 1 && segmentsFiltered.length <= 7) {
-    // ok
-  } else if (dblColonCount === 1 && segments.length === 0) {
-    // :: 表示全部为 0
-    return true;
-  } else if (dblColonCount === 0 && segmentsFiltered.length === 8) {
-    // ok
-  } else {
-    return false;
-  }
-
-  // 每段 1~4 位十六进制
-  return segmentsFiltered.every(
-    (seg) => seg.length >= 1 && seg.length <= 4 && /^[0-9a-fA-F]{1,4}$/.test(seg),
-  );
+  const halves = address.split('::');
+  if (halves.length > 2) return false;
+  const segments = halves.flatMap((part) => (part === '' ? [] : part.split(':')));
+  if (!segments.every((seg) => /^[0-9a-fA-F]{1,4}$/.test(seg))) return false;
+  // :: 必须至少压缩一段；没有压缩时必须刚好八段。
+  return halves.length === 2 ? segments.length < 8 : segments.length === 8;
 }
 
 /**
@@ -559,6 +545,7 @@ export function isIPRange(s: string) {
  * isPortNumber(70000) // false
  */
 export function isPortNumber(s: string | number) {
+  if (String(s ?? '').trim() === '') return false;
   const v = typeof s === 'number' ? s : Number(String(s ?? '').trim());
   return Number.isInteger(v) && v >= 0 && v <= 65535;
 }
@@ -571,6 +558,7 @@ export function isPortNumber(s: string | number) {
  * isLatitude('31.2304') // true
  */
 export function isLatitude(s: string | number) {
+  if (String(s ?? '').trim() === '') return false;
   const v = typeof s === 'number' ? s : Number(String(s ?? '').trim());
   return Number.isFinite(v) && v >= -90 && v <= 90;
 }
@@ -583,6 +571,7 @@ export function isLatitude(s: string | number) {
  * isLongitude('121.4737') // true
  */
 export function isLongitude(s: string | number) {
+  if (String(s ?? '').trim() === '') return false;
   const v = typeof s === 'number' ? s : Number(String(s ?? '').trim());
   return Number.isFinite(v) && v >= -180 && v <= 180;
 }

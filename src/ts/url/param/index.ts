@@ -14,7 +14,9 @@ export function appendUrlParam(url: string, param: Record<string, unknown>) {
   const baseWithoutHash = hashIndex >= 0 ? url.slice(0, hashIndex) : url;
   const hash = hashIndex >= 0 ? url.slice(hashIndex) : '';
 
-  const [base, existingQs] = baseWithoutHash.split('?');
+  const queryIndex = baseWithoutHash.indexOf('?');
+  const base = queryIndex >= 0 ? baseWithoutHash.slice(0, queryIndex) : baseWithoutHash;
+  const existingQs = queryIndex >= 0 ? baseWithoutHash.slice(queryIndex + 1) : '';
   const parts: string[] = [];
   if (existingQs) parts.push(existingQs);
   for (const key in param) {

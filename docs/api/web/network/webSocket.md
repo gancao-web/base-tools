@@ -111,14 +111,15 @@ URL 可以是字符串、同步或异步 getter，每次实际连接重新读取
 
 ## 重连与心跳
 
-默认开启有限重连：间隔 3000ms，最多重试 3 次，不包括首次连接。成功打开连接后重新计数；已打开后再次断开会启动新一轮重试。主动暂停、关闭或无需保持连接时都不会触发重连。耗尽重试后新增监听不会隐式重置预算，应用可显式 `reconnect()`。
+默认开启有限重连，最多重试 3 次，不包括首次连接。默认等待时间从 1000ms 起指数增加，带 ±20% 随机抖动，最终等待时间不超过 30000ms，减少服务端恢复时的集中重连。连接持续打开 5000ms 后才清零重试次数，避免刚连上便断开时无限刷新重试额度。主动暂停、关闭或无需保持连接时都不会触发重连。耗尽重试后新增监听不会隐式重置预算，应用可显式 `reconnect()`。
 
 ```ts
 const ws = createWebSocket({
   url: 'wss://example.com/events',
   reconnect: {
     maxRetries: 3, // 最多重试 3 次
-    delay: 3000, // 每次重试前等待 3 秒，单位毫秒
+    // 省略 delay 使用默认退避策略。设置 delay: 3000 可改为每次等待 3 秒
+    stableTime: 5000, // 连接稳定 5 秒后清零重试次数；0 保留打开即清零的行为
   },
   heartbeat: {
     // 与服务端约定：发送 CHECK，回复 ALIVE。
@@ -129,6 +130,10 @@ const ws = createWebSocket({
 ```
 
 `reconnect: false` 禁用自动重连；`maxRetries: Infinity` 显式无限重试。策略和退避函数同步执行，失败时停止重试并报告错误。工具库不硬编码任何关闭码为鉴权失效。状态通知的 `close` 保留宿主提供的关闭信息，浏览器握手失败通常无法获得 HTTP 状态。
+
+默认前三次重试分别等待 800～1200ms、1600～2400ms 和 3200～4800ms。显式设置 `delay` 时，直接使用指定的毫秒数或函数返回值，不额外添加抖动。函数接收从 1 开始的重试序号。
+
+重连成功时，`open` 状态通知可能携带尚未清零的重试次数。如需沿用旧版的固定 3 秒间隔和打开即清零的行为，设置 `reconnect: { delay: 3000, stableTime: 0 }`。
 
 `shouldAutoReconnect` 用于区分可以重试的连接故障和需要业务处理的断开原因，例如网络波动允许重试，被踢下线则停止自动重试。它只在仍需连接、未暂停且重试次数未耗尽时调用，必须同步返回布尔值：`true` 允许本次重试，`false` 停止本轮自动重试；不配置时按默认重连策略重试。同一会话的外部条件恢复后，可调用 `connect()` 或 `reconnect()`；已调用 `close()` 的实例需重新创建。
 
@@ -224,7 +229,7 @@ ws.close();
 | `url`               | 必填，地址或 getter；空值等待外部通知                                   |
 | `protocols`         | Web 子协议或 getter                                                     |
 | `decode`            | 同步解码，可过滤；默认原始消息                                          |
-| `reconnect`         | 布尔值或 `{ maxRetries, delay, shouldAutoReconnect }`                   |
+| `reconnect`         | 布尔值或 `{ maxRetries, delay, stableTime, shouldAutoReconnect }`       |
 | `connectionTimeout` | 默认 10000ms，0 禁用                                                    |
 | `heartbeat`         | 可选，必须配置 `message`，其余为 `interval/isHeartbeatResponse/timeout` |
 | `topics`            | 可选，提供 `getTopic/subscribe/unsubscribe`                             |

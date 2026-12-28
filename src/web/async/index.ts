@@ -29,7 +29,7 @@ export function enhanceWebApi<Option = any, Res = any, Err = any, Config = any>(
   apiName?: string,
   options: { log?: boolean } = {},
 ) {
-  return (option: Option, config?: WebApiConfig<Res, Err> & Config) => {
+  return async (option: Option, config?: WebApiConfig<Res, Err> & Config) => {
     const finalConfig = config || ({} as WebApiConfig<Res, Err> & Config);
     const { showLoading = false, toastSuccess = false, toastError = true, logExtra } = finalConfig;
 
@@ -43,58 +43,45 @@ export function enhanceWebApi<Option = any, Res = any, Err = any, Config = any>(
 
     if (showLoading) {
       const title = typeof showLoading === 'string' ? showLoading : '';
-      showLoadingFn?.({ title });
+      runRequestEffect(() => showLoadingFn?.({ title }));
     }
 
-    // 成功处理也可能抛错，确保成功分支和失败分支不会重复关闭同一次 Loading。
-    let loadingHidden = false;
     const hideLoading = () => {
-      if (!showLoading || loadingHidden) return;
-      loadingHidden = true;
-      hideLoadingFn?.();
+      if (showLoading) runRequestEffect(() => hideLoadingFn?.());
     };
 
-    return new Promise<Res>((resolve, reject) => {
-      webApi(option, finalConfig)
-        .then((res) => {
-          hideLoading();
-
-          if (log && options.log !== false)
-            runRequestEffect(() => {
-              const logData: AppLogInfo = { name: fname, status: 'success', option, ...logExtra };
-              logData.res = res;
-
-              return log('info', createLogSnapshot(logData));
-            });
-
-          resolve(res);
-
-          const msg = typeof toastSuccess === 'function' ? toastSuccess(res) : toastSuccess;
-          if (msg) toast?.({ msg, status: 'success' });
-        })
-        .catch((e) => {
-          hideLoading();
-          if (log && options.log !== false)
-            runRequestEffect(() =>
-              log(
-                'error',
-                createLogSnapshot({ name: fname, status: 'fail', option, e, ...logExtra }),
-              ),
-            );
-
-          const msg = typeof toastError === 'function' ? toastError(e) : toastError;
-          if (msg) {
-            toast?.({
-              msg:
-                typeof msg === 'string'
-                  ? msg
-                  : `${fname} fail: ${e instanceof Error ? e.message : JSON.stringify(e)}`,
-              status: 'fail',
-            });
-          }
-
-          reject(e);
+    try {
+      const res = await webApi(option, finalConfig);
+      hideLoading();
+      if (log && options.log !== false)
+        runRequestEffect(() => {
+          const logData: AppLogInfo = { name: fname, status: 'success', option, ...logExtra };
+          logData.res = res;
+          return log('info', createLogSnapshot(logData));
         });
-    });
+      runRequestEffect(() => {
+        const msg = typeof toastSuccess === 'function' ? toastSuccess(res) : toastSuccess;
+        if (msg) return toast?.({ msg, status: 'success' });
+      });
+      return res;
+    } catch (e) {
+      hideLoading();
+      if (log && options.log !== false)
+        runRequestEffect(() =>
+          log('error', createLogSnapshot({ name: fname, status: 'fail', option, e, ...logExtra })),
+        );
+      runRequestEffect(() => {
+        const msg = typeof toastError === 'function' ? toastError(e as Err) : toastError;
+        if (msg)
+          return toast?.({
+            msg:
+              typeof msg === 'string'
+                ? msg
+                : `${fname} fail: ${e instanceof Error ? e.message : JSON.stringify(e)}`,
+            status: 'fail',
+          });
+      });
+      throw e;
+    }
   };
 }

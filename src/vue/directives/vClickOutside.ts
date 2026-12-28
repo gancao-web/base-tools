@@ -1,6 +1,9 @@
-import type { Directive, DirectiveBinding } from 'vue';
+import type { Directive } from 'vue';
 
-const handlers = new WeakMap<HTMLElement, (e: Event) => void>();
+const bindings = new WeakMap<HTMLElement, {
+  callback?: (e: Event) => void;
+  listener: (e: Event) => void;
+}>();
 
 /**
  * 点击在元素外部的事件
@@ -8,30 +11,33 @@ const handlers = new WeakMap<HTMLElement, (e: Event) => void>();
  * <div v-click-outside="onOutside" />
  */
 export const vClickOutside: Directive<HTMLElement, (e: Event) => void> = {
-  mounted(el: HTMLElement, binding: DirectiveBinding<(e: Event) => void>) {
-    if (typeof binding.value !== 'function') return;
-
-    const handler = (e: Event) => {
-      const target = e.target as Node | null;
-      if (target && !el.contains(target)) {
-        binding.value!(e); // 如果事件目标不在元素内部，则触发回调
-      }
+  mounted(el, binding) {
+    const state = {
+      callback: typeof binding.value === 'function' ? binding.value : undefined,
+      listener(e: Event) {
+        const target = e.target as Node | null;
+        if (target && !el.contains(target)) bindings.get(el)?.callback?.(e);
+      },
     };
-
-    handlers.set(el, handler);
+    bindings.set(el, state);
 
     if (typeof document !== 'undefined') {
-      document.addEventListener('click', handler, true);
+      document.addEventListener('click', state.listener, true);
     }
   },
 
-  unmounted(el: HTMLElement) {
-    const handler = handlers.get(el);
+  updated(el, binding) {
+    const state = bindings.get(el);
+    if (state) state.callback = typeof binding.value === 'function' ? binding.value : undefined;
+  },
 
-    if (handler && typeof document !== 'undefined') {
-      document.removeEventListener('click', handler, true);
+  unmounted(el: HTMLElement) {
+    const state = bindings.get(el);
+
+    if (state && typeof document !== 'undefined') {
+      document.removeEventListener('click', state.listener, true);
     }
 
-    handlers.delete(el);
+    bindings.delete(el);
   },
 };
