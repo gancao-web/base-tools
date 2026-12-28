@@ -44,6 +44,7 @@ describe('WebSocket 共享核心', () => {
     cleanup.forEach((run) => run());
     vi.clearAllTimers();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('每次创建独立实例，观察状态/错误不会连接，首个消息监听才连接', () => {
@@ -367,7 +368,12 @@ describe('WebSocket 共享核心', () => {
     expect(sockets[0].url).toBe(url);
   });
 
-  it('默认重试最多 3 次、间隔 3 秒，同次 error/close 不重复重试', async () => {
+  it.each([
+    { random: 0, delays: [800, 1600, 3200] },
+    { random: 0.5, delays: [1000, 2000, 4000] },
+    { random: 0.9999, delays: [1200, 2400, 4800] },
+  ])('默认最多重试 3 次，指数退避并带抖动（随机值 $random）', async ({ random, delays }) => {
+    vi.spyOn(Math, 'random').mockReturnValue(random);
     const client = create();
     client.onMessage(vi.fn());
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -375,7 +381,8 @@ describe('WebSocket 共享核心', () => {
       socket.handlers.error(new Error('offline'));
       socket.handlers.close({ code: 1006 });
       if (attempt < 3) {
-        await vi.advanceTimersByTimeAsync(2999);
+        const delay = delays[attempt];
+        await vi.advanceTimersByTimeAsync(delay - 1);
         expect(sockets).toHaveLength(attempt + 1);
         await vi.advanceTimersByTimeAsync(1);
         expect(sockets).toHaveLength(attempt + 2);
@@ -383,6 +390,55 @@ describe('WebSocket 共享核心', () => {
     }
     expect(client.state).toBe('closed');
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('增加重试次数后，默认退避加上抖动也不超过 30 秒', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.75);
+    const client = create({ reconnect: { maxRetries: 6 } });
+    client.connect();
+    for (const delay of [1100, 2200, 4400, 8800, 17600, 30000]) {
+      const count = sockets.length;
+      sockets[count - 1].handlers.close({ code: 1006 });
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(sockets).toHaveLength(count);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sockets).toHaveLength(count + 1);
+    }
+  });
+
+  it.each([undefined, 50])('达到稳定期才清零重试次数（stableTime=%s）', async (stableTime) => {
+    const threshold = stableTime ?? 5000;
+    const client = create({ reconnect: { maxRetries: 1, delay: 1, stableTime } });
+    client.connect();
+    sockets[0].handlers.open();
+    sockets[0].handlers.close({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(1);
+    sockets[1].handlers.open();
+    await vi.advanceTimersByTimeAsync(threshold - 1);
+    sockets[1].handlers.close({ code: 1006 });
+    expect(client.state).toBe('closed');
+    expect(vi.getTimerCount()).toBe(0);
+
+    client.reconnect();
+    sockets[2].handlers.open();
+    sockets[2].handlers.close({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(1);
+    sockets[3].handlers.open();
+    await vi.advanceTimersByTimeAsync(threshold);
+    sockets[3].handlers.close({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sockets).toHaveLength(5);
+  });
+
+  it('stableTime 为 0 时保留打开即重置预算的行为', async () => {
+    const client = create({ reconnect: { maxRetries: 1, delay: 1, stableTime: 0 } });
+    client.connect();
+    for (let index = 0; index < 3; index++) {
+      sockets[index].handlers.open();
+      sockets[index].handlers.close({ code: 1006 });
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    expect(sockets).toHaveLength(4);
   });
 
   it.each([
@@ -1040,6 +1096,7 @@ describe('WebSocket 共享核心', () => {
     { connectionTimeout: -1 },
     { reconnect: { maxRetries: 1.5 } },
     { reconnect: { delay: -1 } },
+    { reconnect: { stableTime: -1 } },
     { heartbeat: { message: 'x', interval: 0 } },
     { heartbeat: { message: 'x', timeout: 1 } },
     { connectionTimeout: 2 ** 31 },

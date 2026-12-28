@@ -50,17 +50,19 @@ export type WebSocketReconnectContext = {
   error?: WebSocketClientError;
 };
 
-/** 状态通知；retry 为当前重试计数，首次连接及连接成功后为 0。 */
+/** 状态通知；retry 为当前重试计数，首次连接为 0，连接稳定后重新计数。 */
 export type WebSocketStateChange = WebSocketReconnectContext & {
   /** 当前连接状态。 */
   state: WebSocketClientState;
 };
 
 export type WebSocketReconnectOptions = {
-  /** 最多重试几次，默认 3；Infinity 表示不限次数，连接成功后重新计数。 */
+  /** 最多重试几次，默认 3；Infinity 表示不限次数，连接稳定后重新计数。 */
   maxRetries?: number;
-  /** 重试前等多久，单位毫秒，默认 3000（3 秒）；也可传函数，按重试次数（从 1 开始）返回毫秒数。 */
+  /** 等待毫秒数或按重试序号（从 1 开始）返回毫秒数的函数。默认从 1 秒起指数退避，带 ±20% 抖动，最长 30 秒。 */
   delay?: number | ((retry: number) => number);
+  /** 连接持续打开多久后重置重试次数，默认 5000 毫秒；0 表示打开即重置。 */
+  stableTime?: number;
   /**
    * 本次是否自动重连，须同步返回 true（允许）或 false（停止本轮重试），默认允许。
    * 仅在仍需连接、未暂停且还有重试次数时调用；例如被踢下线时返回 false。
@@ -99,7 +101,7 @@ export type WebSocketClientOptions<Message = WebSocketData, SendData = WebSocket
   url: string | (() => string | null | undefined | Promise<string | null | undefined>);
   /** 同步转换收到的消息，默认原样返回；返回 undefined 丢弃消息，抛错时通知 onError。 */
   decode?: (data: WebSocketData) => Message | undefined;
-  /** 自动重连配置，false 关闭；默认最多重试 3 次，每次等 3000 毫秒。 */
+  /** 自动重连配置，false 关闭；默认最多重试 3 次，指数退避并带随机抖动。 */
   reconnect?: boolean | WebSocketReconnectOptions;
   /** 获取地址和建立连接的总时限，单位毫秒，默认 10000（10 秒），0 表示不限时。 */
   connectionTimeout?: number;

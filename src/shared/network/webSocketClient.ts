@@ -76,7 +76,13 @@ export function createSocketClient<Message, SendData, Socket = unknown>(
 ): WebSocketClient<Message, SendData, Socket> {
   const reconnect = typeof options.reconnect === 'object' ? options.reconnect : {};
   const maxRetries = options.reconnect === false ? 0 : (reconnect.maxRetries ?? 3);
-  const retryDelay = reconnect.delay ?? 3000;
+  const retryDelay =
+    reconnect.delay ??
+    ((retry: number) => {
+      const base = Math.min(1000 * 2 ** (retry - 1), 30000);
+      return Math.min(30000, Math.round(base * (0.8 + Math.random() * 0.4)));
+    });
+  const stableTime = reconnect.stableTime ?? 5000;
   const connectionTimeout = options.connectionTimeout ?? 10000;
   const heartbeat = options.heartbeat;
   const interval = heartbeat?.interval ?? 30000;
@@ -86,6 +92,7 @@ export function createSocketClient<Message, SendData, Socket = unknown>(
     throw new TypeError('WebSocket maxRetries must be an integer');
   if (typeof retryDelay === 'number') validTimer(retryDelay, 'retry delay');
   validTimer(connectionTimeout, 'connectionTimeout');
+  validTimer(stableTime, 'stableTime');
   if (heartbeat) {
     validTimer(interval, 'heartbeat interval', false);
     validTimer(pongTimeout, 'heartbeat timeout', false);
@@ -107,6 +114,7 @@ export function createSocketClient<Message, SendData, Socket = unknown>(
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
   let responseTimer: ReturnType<typeof setTimeout> | undefined;
+  let openedAt: number | undefined;
   let awaitingResponse = false;
   const messages = new Set<Registration<WebSocketMessageListener<Message>>>();
   const topics = new Map<string, Topic<Message>>();
@@ -166,6 +174,9 @@ export function createSocketClient<Message, SendData, Socket = unknown>(
     clearTimeout(retryTimer);
     clearTimeout(heartbeatTimer);
     clearTimeout(responseTimer);
+    // 在断开时判断稳定期，避免为每次重连成功额外创建计时器。
+    if (openedAt !== undefined && Date.now() - openedAt >= stableTime) retry = 0;
+    openedAt = undefined;
     connectionTimer = retryTimer = heartbeatTimer = responseTimer = undefined;
     awaitingResponse = false;
     const previous = transport;
@@ -387,7 +398,8 @@ export function createSocketClient<Message, SendData, Socket = unknown>(
     if (!current(id)) return;
     connecting = false;
     clearTimeout(connectionTimer);
-    retry = 0;
+    openedAt = Date.now();
+    if (stableTime === 0) retry = 0;
     retryStopped = false;
     lastError = undefined;
     settleOperations(pendingConnections);
