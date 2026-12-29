@@ -18,7 +18,7 @@
 
 ###### fetch
 - 来源: `src/shared/network/fetch.ts`
-- 导出: `createFetchRequest`、`FetchRequestHeader`、`filterRequestData`、`filterRequestHeader`、`getCacheHeaders`、`handleFetchStreamResponse`、`parseFetchResponse`、`SseTask`
+- 导出: `createFetchRequest`、`FetchRequestHeader`、`filterRequestData`、`filterRequestHeader`、`handleFetchStreamResponse`、`parseFetchResponse`、`SseTask`
 
 ###### response
 - 来源: `src/shared/network/response.ts`
