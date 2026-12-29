@@ -123,6 +123,7 @@ chatTask?.abort();
 - `showLoading?: boolean | string` - 是否显示进度条，默认 `true`，支持字符串自定义文案
 - `toastError?: boolean` - 是否提示接口异常，默认 `true`
 - `cacheTime?: number` - 缓存时间，默认 `0` 不缓存 (单位毫秒)
+- `cacheIgnoreHeaders?: readonly string[]` - 仅在生成缓存键时忽略指定请求头，名称不区分大小写，默认不忽略
 - `logExtra?: Record<string, unknown>` - 额外输出的日志数据
 - `onTaskReady?: (task: RequestTask) => void` - 可选；普通和流式请求使用同一任务类型，支持取消及流式控制
 - `onMessage?: MessageCallback` - 接收解析后的 SSE 消息
@@ -131,6 +132,8 @@ chatTask?.abort();
 普通请求指定 `responseType: 'arraybuffer'` 时，HTTP 成功直接返回原始字节，不要求业务成功码，也不按 `resKey` 提取。工具库结合响应头及少量前缀探测 JSON，识别到符合已配置业务协议的错误时沿用原有提示、拒绝及登录失效处理，不要求存在消息字段；包含业务成功码的 JSON 文件仍保留原始字节。非 2xx 的二进制请求始终失败。合法 JSON 文件若与业务错误完全同形，仍需由服务端契约区分。
 
 `cacheTime > 0` 时，相同请求在有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。缓存命中后仍按当前配置判断业务成功与否并提取结果。
+
+例如 `cacheIgnoreHeaders: ['X-Request-Id']` 可让仅追踪 ID 不同的请求共用缓存，发送和日志仍保留该请求头。请保留参与身份、租户或响应内容判断的请求头，避免误用其他请求的缓存。
 
 ArrayBuffer 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。缓存按请求地址、参数、方法、请求头和响应选项区分，二进制缓存命中后仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
 

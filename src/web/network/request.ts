@@ -14,6 +14,7 @@ import {
   createFetchRequest,
   filterRequestData,
   filterRequestHeader,
+  getCacheHeaders,
   handleFetchStreamResponse,
   parseFetchResponse,
   type SseTask,
@@ -121,6 +122,9 @@ export type RequestConfigBase<D extends RequestData = RequestData> = RequestResp
 
     /** 响应数据的缓存时间, 单位毫秒。仅在成功时缓存；仅缓存在内存，应用退出,缓存消失。(默认0,不开启缓存) */
     cacheTime?: number;
+
+    /** 仅在生成缓存键时忽略指定请求头，名称不区分大小写。 */
+    cacheIgnoreHeaders?: readonly string[];
 
     /** 是否提示接口异常 (默认true) */
     toastError?: boolean;
@@ -310,6 +314,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
     toastError = true,
     enableChunked,
     cacheTime,
+    cacheIgnoreHeaders,
     transformRequest,
     transformResponse,
     shouldRetry,
@@ -467,7 +472,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           ? JSON.stringify({
               url: fillUrl,
               method,
-              header: fillHeader,
+              header: getCacheHeaders(fillHeader, cacheIgnoreHeaders),
               data: fillData instanceof URLSearchParams ? fillData.toString() : fillData,
               bodyType: fetchRequest.body instanceof URLSearchParams ? 'URLSearchParams' : undefined,
               fetchOptions,

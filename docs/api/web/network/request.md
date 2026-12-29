@@ -131,6 +131,7 @@ chatTask?.abort();
 | toastError | `boolean` | 否 | `true` | 是否提示接口异常 |
 | logExtra | `Record<string, unknown>` | 否 | - | 额外输出的日志数据 |
 | cacheTime | `number` | 否 | `0` | 响应数据的缓存时间 (毫秒)，仅成功时缓存，内存缓存 |
+| cacheIgnoreHeaders | `readonly string[]` | 否 | `[]` | 仅在生成缓存键时忽略指定请求头，名称不区分大小写 |
 | enableChunked | `boolean` | 否 | `false` | 是否开启流式传输 (如 SSE) |
 | responseType | `'text' \| 'arraybuffer' \| 'json'` | 否 | `'json'` | 普通请求的响应类型，开启流式请求时忽略 |
 | transformRequest | `(ctx: { url: string; method: RequestMethod; header: Record<string, string>; data?: D }) => Partial<{ url: string; header: Record<string, string>; data?: D }> \| Promise<...>` | 否 | - | 请求前的数据转换, 可用于加密 `header`、`data` 或重写 `url` |
@@ -182,7 +183,8 @@ request({
 
 - `cacheTime > 0` 时仅缓存业务成功的响应，缓存位于内存中，页面刷新后失效。
 - ArrayBuffer、Blob、FormData 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。
-- 缓存键由转换后的 `url`、`method`、`header`、`data`、请求体类型，以及 `fetchOptions`、`responseType` 共同生成，配置不同的请求不会共用缓存。
+- 缓存键由转换后的 `url`、`method`、`header`、`data`、请求体类型，以及 `fetchOptions`、`responseType` 共同生成。
+- 例如 `cacheIgnoreHeaders: ['X-Request-Id']` 可让仅追踪 ID 不同的请求共用缓存，发送和日志仍保留该请求头。请保留参与身份、租户或响应内容判断的请求头，避免误用其他请求的缓存。
 - 普通表单编码请求支持缓存；`URLSearchParams` 按序列化后的表单内容区分缓存。
 - 相同请求在缓存有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。命中后仍按当前配置判断业务成功与否并提取结果。
 - 不建议为包含大段文本、Base64 或其他大体积数据的请求开启缓存。
