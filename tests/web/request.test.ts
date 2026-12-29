@@ -50,7 +50,43 @@ describe('web/request', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['file', 'files'])('skips cache when an object becomes multipart %s', async (field) => {
+  it('multipart requests skip an existing JSON cache entry with identical data', async () => {
+    let calls = 0;
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+      new Response(JSON.stringify({ code: 0, data: ++calls })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const config = {
+      url: '/multipart-after-json', method: 'POST' as const, data: { region: 'north' },
+      resKey: 'data', codeKey: 'code', msgKey: 'message', successCode: [0], reloginCode: [],
+      cacheTime: 10000, showLoading: false, toastError: false,
+    };
+    await expect(request(config)).resolves.toBe(1);
+    const header = { 'content-TYPE': 'Multipart/Form-Data; boundary=test' };
+    await expect(request({ ...config, header })).resolves.toBe(2);
+    expect(fetchMock.mock.calls[1][1].body).toBeInstanceOf(FormData);
+    await expect(request(config)).resolves.toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the original cache key when transformRequest creates FormData', async () => {
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.body).toBeInstanceOf(FormData);
+      return new Response(JSON.stringify({ code: 0, data: 'ok' }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const config = {
+      url: '/transformed-form-cache', method: 'POST' as const, data: { region: 'north' },
+      transformRequest: () => ({ header: { 'Content-Type': 'multipart/form-data' } }),
+      resKey: 'data', codeKey: 'code', msgKey: 'message', successCode: [0], reloginCode: [],
+      cacheTime: 10000, showLoading: false, toastError: false,
+    };
+    await expect(request(config)).resolves.toBe('ok');
+    await expect(request(config)).resolves.toBe('ok');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it.each(['file', 'files'])('skips cache for explicitly declared multipart %s', async (field) => {
     const sent: string[] = [];
     const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
       expect(init.body).toBeInstanceOf(FormData);
@@ -140,7 +176,7 @@ describe('web/request', () => {
     );
   });
 
-  it('使用 method、header、fetchOptions 和 responseType 区分内存缓存', async () => {
+  it('公共缓存区分方法，忽略请求头和 fetchOptions，跳过文本响应', async () => {
     const fetchMock = vi.fn().mockImplementation(() =>
       Promise.resolve(
         new Response(JSON.stringify({ code: 0, data: fetchMock.mock.calls.length }), {
@@ -169,23 +205,21 @@ describe('web/request', () => {
     await expect(request<number>({ ...baseConfig, method: 'POST' })).resolves.toBe(2);
     await expect(
       request<number>({ ...baseConfig, method: 'GET', header: { Authorization: 'token-b' } }),
-    ).resolves.toBe(3);
+    ).resolves.toBe(1);
     await expect(
       request<number>({
         ...baseConfig,
         method: 'GET',
         fetchOptions: { credentials: 'include' },
       }),
-    ).resolves.toBe(4);
-    await expect(
-      request<number>({
-        ...baseConfig,
-        method: 'GET',
-        responseType: 'text',
-        transformResponse: (response) => JSON.parse(response as string),
-      }),
-    ).resolves.toBe(5);
+    ).resolves.toBe(1);
+    const textConfig = {
+      ...baseConfig, method: 'GET' as const, responseType: 'text' as const,
+      transformResponse: (response: unknown) => JSON.parse(response as string),
+    };
+    await expect(request<number>(textConfig)).resolves.toBe(3);
+    await expect(request<number>(textConfig)).resolves.toBe(4);
 
-    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

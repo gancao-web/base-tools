@@ -11784,8 +11784,8 @@ chatTask?.abort();
 - `maxRetries?: number` - 首次发送之外允许的重试次数，须为非负安全整数，默认 `0`
 - `showLoading?: boolean | string` - 是否显示进度条，默认 `true`，支持字符串自定义文案
 - `toastError?: boolean` - 是否提示接口异常，默认 `true`
-- `cacheTime?: number` - 缓存时间，默认 `0` 不缓存 (单位毫秒)
-- `cacheIgnoreHeaders?: readonly string[]` - 仅在生成缓存键时忽略指定请求头，名称不区分大小写，默认不忽略
+- `cacheTime?: number` - JSON 响应的内存缓存时间（毫秒），默认 `0` 不缓存
+- `getCacheKey?: (ctx: TransformRequestContext<D>) => string | false` - 自定义完整缓存键，返回 `false` 跳过本次缓存读写
 - `logExtra?: Record<string, unknown>` - 额外输出的日志数据
 - `onTaskReady?: (task: RequestTask) => void` - 可选；普通和流式请求使用同一任务类型，支持取消及流式控制
 - `onMessage?: MessageCallback` - 接收解析后的 SSE 消息
@@ -11793,22 +11793,25 @@ chatTask?.abort();
 
 普通请求指定 `responseType: 'arraybuffer'` 时，HTTP 成功直接返回原始字节，不要求业务成功码，也不按 `resKey` 提取。工具库结合响应头及少量前缀探测 JSON，识别到符合已配置业务协议的错误时沿用原有提示、拒绝及登录失效处理，不要求存在消息字段；包含业务成功码的 JSON 文件仍保留原始字节。非 2xx 的二进制请求始终失败。合法 JSON 文件若与业务错误完全同形，仍需由服务端契约区分。
 
-`cacheTime > 0` 时，相同请求在有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。缓存命中后仍按当前配置判断业务成功与否并提取结果。
+### 缓存说明
 
-例如 `cacheIgnoreHeaders: ['X-Request-Id']` 可让仅追踪 ID 不同的请求共用缓存，发送和日志仍保留该请求头。请保留参与身份、租户或响应内容判断的请求头，避免误用其他请求的缓存。
-
-ArrayBuffer 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。缓存按请求地址、参数、方法、请求头和响应选项区分，二进制缓存命中后仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
+- `cacheTime > 0` 时，仅在内存中缓存业务成功的 JSON 响应。流式请求、二进制响应、原始请求体为二进制或已声明 `multipart/form-data` 的请求均跳过缓存。
+- 工具库在 `transformRequest` 前决定是否读写缓存。普通参数即使在转换时加密成 `ArrayBuffer`，仍按原参数复用响应。默认键序列化失败时跳过缓存，请求继续执行。
+- 默认缓存键只包含转换前的 `url`、`method` 和 `data`，不区分请求头、用户，主要适用于省市区、公共字典等数据。
+- 启用缓存后，`getCacheKey` 在 `transformRequest` 前同步执行一次，重试沿用首次结果。返回的字符串完全替代默认键，请自行包含接口、用户等影响结果的字段。返回 `false` 跳过本次缓存读写，不清除已有缓存。
+- 例如 `getCacheKey: ({ url, method, data }) => JSON.stringify([url, method, shopId, data])` 可按当前门店区分缓存。
+- 命中时复用上次转换后的响应，跳过请求转换、网络传输和响应转换，仍按当前配置判断业务成功与否并提取结果。并发请求不会合并。
 
 ### 普通请求的响应转换与重试
 
 每次收到响应后，工具库先等待 `transformResponse(response, context)` 完成，再把转换后的完整响应传给 `shouldRetry(response, context)`。两个回调都支持同步返回和 Promise。原来的单参数转换函数可继续使用。
 
-| context 字段 | 说明 |
-| --- | --- |
-| `header` | 当前响应头，字段名统一为小写，关闭日志时也能读取 |
-| `statusCode` | 当前 HTTP 状态码 |
-| `attempt` | 本次请求尝试序号，从 1 开始 |
-| `canRetry` | 是否还有剩余重试次数 |
+| context 字段 | 说明                                             |
+| ------------ | ------------------------------------------------ |
+| `header`     | 当前响应头，字段名统一为小写，关闭日志时也能读取 |
+| `statusCode` | 当前 HTTP 状态码                                 |
+| `attempt`    | 本次请求尝试序号，从 1 开始                      |
+| `canRetry`   | 是否还有剩余重试次数                             |
 
 仅在还有剩余次数时调用 `shouldRetry`。返回 `true` 后，用原始参数重新执行 `transformRequest` 并发送请求。其余情况进入业务状态判断、登录失效处理和结果提取。网络失败、超时或钩子抛错会直接结束请求。请确认接口允许安全重发后再开启重试。
 
@@ -11843,7 +11846,7 @@ request({
 
 ### 字段含义
 
-`data` 自动保存 `transformRequest` 执行前的独立参数快照；`url/header/method` 记录实际请求值，原生与 H5 路径保持一致。二次封装应先补齐公共业务参数，再调用 `request`，将加密、编码等传输转换放入 `transformRequest`。转换内部新增或修改的参数不进入 `data` 日志，转换抛错时仍保留转换前快照；缓存键继续使用实际发送参数。
+`data` 自动保存 `transformRequest` 执行前的独立参数快照；`url/header/method` 记录实际请求值，原生与 H5 路径保持一致。二次封装应先补齐公共业务参数，再调用 `request`，将加密、编码等传输转换放入 `transformRequest`。转换内部新增或修改的参数不进入 `data` 日志，转换抛错时仍保留转换前快照。
 
 保留 name、status、url、method、data、header、res、e、fromCache 和 logExtra。`res` 通常是执行 transformResponse 后、按 resKey 提取业务结果前的完整正文；若 transformResponse 抛错，则保留宿主传入转换函数的正文。`e` 中的 Error 转换为包含 name/message/stack 的普通对象，并递归记录标准 Error.cause；循环的 Error.cause 用 `[Circular error cause]` 截断，非 Error 值保持原值。reject 仍传递原始异常，不使用日志序列化结果。
 
@@ -11875,8 +11878,8 @@ Error 及其 cause 序列化时保留实际存在的字符串或数字 `code`；
 | network      | network_failed                   | 网络调用或正文接收失败                 |
 | network      | timeout / aborted                | 明确确认的超时或取消                   |
 | http         | http_failed                      | HTTP 错误响应无法按原有流程处理        |
-| response     | response_transform_failed        | transformResponse 抛错或异步拒绝 |
-| response     | response_retry_failed            | shouldRetry 抛错或异步拒绝 |
+| response     | response_transform_failed        | transformResponse 抛错或异步拒绝       |
+| response     | response_retry_failed            | shouldRetry 抛错或异步拒绝             |
 | response     | response_result_failed           | 业务字段读取或结果提取失败             |
 | business     | business_failed / login_required | 按既有规则判定业务拒绝或登录失效       |
 
@@ -21733,8 +21736,8 @@ chatTask?.abort();
 | showLoading | `boolean \| string` | 否 | `true` | 是否显示进度条，支持字符串自定义文案 |
 | toastError | `boolean` | 否 | `true` | 是否提示接口异常 |
 | logExtra | `Record<string, unknown>` | 否 | - | 额外输出的日志数据 |
-| cacheTime | `number` | 否 | `0` | 响应数据的缓存时间 (毫秒)，仅成功时缓存，内存缓存 |
-| cacheIgnoreHeaders | `readonly string[]` | 否 | `[]` | 仅在生成缓存键时忽略指定请求头，名称不区分大小写 |
+| cacheTime | `number` | 否 | `0` | JSON 响应的内存缓存时间（毫秒），默认关闭 |
+| getCacheKey | `(ctx: TransformRequestContext<D>) => string \| false` | 否 | - | 自定义完整缓存键，返回 `false` 跳过本次缓存读写 |
 | enableChunked | `boolean` | 否 | `false` | 是否开启流式传输 (如 SSE) |
 | responseType | `'text' \| 'arraybuffer' \| 'json'` | 否 | `'json'` | 普通请求的响应类型，开启流式请求时忽略 |
 | transformRequest | `(ctx: { url: string; method: RequestMethod; header: Record<string, string>; data?: D }) => Partial<{ url: string; header: Record<string, string>; data?: D }> \| Promise<...>` | 否 | - | 请求前的数据转换, 可用于加密 `header`、`data` 或重写 `url` |
@@ -21750,12 +21753,12 @@ chatTask?.abort();
 
 每次收到响应后，工具库先等待 `transformResponse(response, context)` 完成，再把转换后的完整响应传给 `shouldRetry(response, context)`。两个回调都支持同步返回和 Promise。原来的单参数转换函数可继续使用。
 
-| context 字段 | 说明 |
-| --- | --- |
-| `header` | 当前响应头，字段名统一为小写，关闭日志时也能读取 |
-| `statusCode` | 当前 HTTP 状态码 |
-| `attempt` | 本次请求尝试序号，从 1 开始 |
-| `canRetry` | 是否还有剩余重试次数 |
+| context 字段 | 说明                                             |
+| ------------ | ------------------------------------------------ |
+| `header`     | 当前响应头，字段名统一为小写，关闭日志时也能读取 |
+| `statusCode` | 当前 HTTP 状态码                                 |
+| `attempt`    | 本次请求尝试序号，从 1 开始                      |
+| `canRetry`   | 是否还有剩余重试次数                             |
 
 仅在还有剩余次数时调用 `shouldRetry`。返回 `true` 后，用原始参数重新执行 `transformRequest` 并发送请求。其余情况进入业务状态判断、登录失效处理和结果提取。网络失败、超时或钩子抛错会直接结束请求。请确认接口允许安全重发后再开启重试。
 
@@ -21784,14 +21787,14 @@ request({
 
 ### 缓存说明
 
-- `cacheTime > 0` 时仅缓存业务成功的响应，缓存位于内存中，页面刷新后失效。
-- ArrayBuffer、Blob、FormData 等请求体无法通过当前缓存键可靠区分内容，因此跳过缓存；二进制响应仍支持缓存。
-- 缓存键由转换后的 `url`、`method`、`header`、`data`、请求体类型，以及 `fetchOptions`、`responseType` 共同生成。
-- 例如 `cacheIgnoreHeaders: ['X-Request-Id']` 可让仅追踪 ID 不同的请求共用缓存，发送和日志仍保留该请求头。请保留参与身份、租户或响应内容判断的请求头，避免误用其他请求的缓存。
-- 普通表单编码请求支持缓存；`URLSearchParams` 按序列化后的表单内容区分缓存。
-- 相同请求在缓存有效期内复用上次转换成功的响应，不重复发起请求或执行 `transformResponse`；转换函数的引用变化不影响缓存命中。命中后仍按当前配置判断业务成功与否并提取结果。
+- `cacheTime > 0` 时，仅在内存中缓存业务成功的 JSON 响应。流式请求、二进制响应、原始请求体为二进制或已声明 `multipart/form-data` 的请求均跳过缓存。
+- 工具库在 `transformRequest` 前决定是否读写缓存。普通参数即使在转换时加密成 `ArrayBuffer`，仍按原参数复用响应。默认键序列化失败时跳过缓存，请求继续执行。
+- 默认缓存键只包含转换前的 `url`、`method` 和 `data`，不区分请求头、用户，主要适用于省市区、公共字典等数据。
+- 启用缓存后，`getCacheKey` 在 `transformRequest` 前同步执行一次，重试沿用首次结果。返回的字符串完全替代默认键，请自行包含接口、用户等影响结果的字段。返回 `false` 跳过本次缓存读写，不清除已有缓存。
+- 例如 `getCacheKey: ({ url, method, data }) => JSON.stringify([url, method, shopId, data])` 可按当前门店区分缓存。
+- 命中时复用上次转换后的响应，跳过请求转换、网络传输和响应转换，仍按当前配置判断业务成功与否并提取结果。并发请求不会合并。
+- 原始 `data` 为 `URLSearchParams` 时按表单内容区分缓存，为 `Blob` 或 `FormData` 时跳过缓存。若只在转换时生成 `FormData`，缓存仍然生效。需要每次都发送的上传请求可让 `getCacheKey` 返回 `false`。
 - 不建议为包含大段文本、Base64 或其他大体积数据的请求开启缓存。
-- 二进制缓存命中仍返回原始字节，并按当前配置重新识别业务错误；缓存日志不补造新的 HTTP 传输信息。
 
 **返回值**
 
@@ -21831,7 +21834,7 @@ import 'whatwg-fetch';
 
 ### 字段含义
 
-`data` 自动保存 `transformRequest` 执行前的独立参数快照；`url/header/method` 记录实际请求值。二次封装应先补齐公共业务参数，再调用 `request`，将加密、编码等传输转换放入 `transformRequest`。转换内部新增或修改的参数不进入 `data` 日志，转换抛错时仍保留转换前快照；缓存键继续使用实际发送参数。
+`data` 自动保存 `transformRequest` 执行前的独立参数快照；`url/header/method` 记录实际请求值。二次封装应先补齐公共业务参数，再调用 `request`，将加密、编码等传输转换放入 `transformRequest`。转换内部新增或修改的参数不进入 `data` 日志，转换抛错时仍保留转换前快照。
 
 保留 name、status、url、method、data、header、res、e、fromCache 和 logExtra。`res` 通常是执行 transformResponse 后、按 resKey 提取业务结果前的完整正文；若 transformResponse 抛错，则保留传入转换函数的正文（Web 为正文读取与解析后的值，不是 HTTP 原始字节）。`e` 中的 Error 转换为包含 name/message/stack 的普通对象，并递归记录标准 Error.cause；循环的 Error.cause 用 `[Circular error cause]` 截断，非 Error 值保持原值。reject 仍传递原始异常，不使用日志序列化结果。
 
@@ -21863,8 +21866,8 @@ Error 及其 cause 序列化时保留实际存在的字符串或数字 `code`；
 | network      | network_failed                   | 网络调用或正文接收失败                 |
 | network      | timeout / aborted                | 明确确认的超时或取消                   |
 | http         | http_failed                      | HTTP 错误响应无法按原有流程处理        |
-| response     | response_transform_failed        | transformResponse 抛错或异步拒绝 |
-| response     | response_retry_failed            | shouldRetry 抛错或异步拒绝 |
+| response     | response_transform_failed        | transformResponse 抛错或异步拒绝       |
+| response     | response_retry_failed            | shouldRetry 抛错或异步拒绝             |
 | response     | response_result_failed           | 业务字段读取或结果提取失败             |
 | business     | business_failed / login_required | 按既有规则判定业务拒绝或登录失效       |
 

@@ -203,37 +203,14 @@ describe.each(['web', 'uni'] as const)('%s arraybuffer 响应', (platform) => {
     });
   });
 
-  it('缓存命中保持原始字节，不按 resKey 拆解或伪造传输信息', async () => {
-    body = encode('{"status":1,"data":"文件"}');
+  it('即使启用 cacheTime 也不缓存二进制响应', async () => {
     const config = { url: '/arraybuffer/cache', cacheTime: 60000 };
     await expect(send(config)).resolves.toEqual(body);
-    await expect(send(config)).resolves.toEqual(body);
-    expect(transport).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[1][1]).toMatchObject({ success: true, fromCache: true });
-    for (const key of ['httpStatus', 'responseHeader', 'networkDurationMs', 'businessCode'])
-      expect(log.mock.calls[1][1]).not.toHaveProperty(key);
-  });
-
-  it('命中缓存时按当前协议检查业务错误，并保留识别所需的响应头', async () => {
-    body = encode(`${' '.repeat(100)}{"status":9}`);
+    body = encode('{"status":9}');
     headers = { 'Content-Type': 'application/json' };
-    const config = { url: '/arraybuffer/cache-protocol', cacheTime: 60000 };
-    await expect(send({ ...config, successCode: [9] })).resolves.toEqual(body);
     await expect(send(config)).rejects.toEqual({ status: 9 });
-    expect(transport).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[1][1]).toMatchObject({
-      success: false,
-      fromCache: true,
-      businessCode: 9,
-    });
-  });
-
-  it('二进制缓存区分鉴权头和请求方法', async () => {
-    const config = { url: '/arraybuffer/cache-identity', cacheTime: 60000 };
-    await send({ ...config, header: { token: 'one' }, method: 'GET' });
-    await send({ ...config, header: { token: 'two' }, method: 'GET' });
-    await send({ ...config, header: { token: 'two' }, method: 'POST' });
-    expect(transport).toHaveBeenCalledTimes(3);
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(log.mock.calls[1][1]).toMatchObject({ fromCache: false, businessCode: 9 });
   });
 
   it('无原生 TextDecoder 时仍能识别包含中文的错误', async () => {

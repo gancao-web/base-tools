@@ -30,13 +30,6 @@ export function filterRequestHeader(header?: FetchRequestHeader) {
   return result;
 }
 
-/** 只过滤缓存键中的请求头，发送和日志仍使用完整请求头。 */
-export function getCacheHeaders(header: Record<string, string>, ignoreHeaders?: readonly string[]) {
-  if (!ignoreHeaders?.length) return header;
-  const ignored = new Set(ignoreHeaders.map((name) => name.toLowerCase()));
-  return pickBy(header, (_, key) => !ignored.has(key.toLowerCase()));
-}
-
 /** 将通用请求参数转换为 Fetch 所需的 URL、Header 和 Body。 */
 export function createFetchRequest(options: {
   url: string;

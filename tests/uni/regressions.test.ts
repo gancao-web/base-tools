@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe('Uni request and download cache', () => {
-  it('does not cache binary request bodies under the same JSON key', async () => {
+  it('does not cache requests with original binary data', async () => {
     let count = 0;
     const transport = vi.fn((options: UniApp.RequestOptions) => {
       const value = ++count;
@@ -47,7 +47,7 @@ describe('Uni request and download cache', () => {
     expect(transport).toHaveBeenCalledTimes(4);
   });
 
-  it('separates JSON cache by token, method and response options', async () => {
+  it('ignores headers for public JSON, separates methods and bypasses text responses', async () => {
     let count = 0;
     const transport = vi.fn((options: UniApp.RequestOptions) => {
       const value = ++count;
@@ -63,8 +63,9 @@ describe('Uni request and download cache', () => {
     };
     expect(await request({ ...defaults, header: { token: 'A' } })).toBe(1);
     expect(await request({ ...defaults, header: { token: 'A' } })).toBe(1);
-    expect(await request({ ...defaults, header: { token: 'B' } })).toBe(2);
-    expect(await request({ ...defaults, header: { token: 'B' }, method: 'POST' })).toBe(3);
+    expect(await request({ ...defaults, header: { token: 'B' } })).toBe(1);
+    expect(await request({ ...defaults, header: { token: 'B' }, method: 'POST' })).toBe(2);
+    expect(await request({ ...defaults, header: { token: 'B' }, dataType: 'text' })).toBe(3);
     expect(await request({ ...defaults, header: { token: 'B' }, dataType: 'text' })).toBe(4);
     expect(transport).toHaveBeenCalledTimes(4);
   });
