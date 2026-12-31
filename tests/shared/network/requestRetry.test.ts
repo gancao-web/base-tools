@@ -3,8 +3,8 @@ import { request as web, setBaseToolsConfig as setWeb } from '../../../src/web';
 import { request as uniRequest, setBaseToolsConfig as setUni } from '../../../src/uni';
 import { createUniConfig } from '../../helpers/uniConfig';
 import type { TransformResponseContext } from '../../../src/shared/network/response';
-import type { RequestConfigBase as WebConfig } from '../../../src/web';
-import type { RequestConfigBase as UniConfig } from '../../../src/uni';
+import type { RequestConfigBase as WebConfig, ResponseInfo } from '../../../src/web';
+import type { RequestConfigBase as UniConfig, ResponseInfo as UniResponseInfo } from '../../../src/uni';
 
 const base = {
   url: '/retry', method: 'POST' as const, resKey: 'data', codeKey: 'code', msgKey: 'message',
@@ -55,6 +55,18 @@ it.each(['', 'Unauthorized', '<html>Unauthorized</html>'])('Web 非 JSON HTTP �
   expect(shouldRetry).toHaveBeenCalledOnce();
 });
 
+it('Web 非 JSON HTTP 错误保留状态和正文，跳过转换时不暴露原始密文', async () => {
+  setWeb({ log: undefined });
+  const onResponse = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('Bad Gateway', { status: 502 })));
+  await expect(web({ ...base, onResponse })).rejects.toThrow('HTTP Error 502');
+  expect(onResponse.mock.calls[0][0]).toMatchObject({ statusCode: 502, data: 'Bad Gateway' });
+  await expect(web({ ...base, onResponse, transformResponse: () => 'unused' }))
+    .rejects.toThrow('HTTP Error 502');
+  expect(onResponse.mock.calls[1][0]).toMatchObject({ statusCode: 502, data: undefined });
+  expect(onResponse).toHaveBeenCalledTimes(2);
+});
+
 it.each([
   { maxRetries: 0, retry: true, sent: 1 },
   { maxRetries: 1, retry: false, sent: 1 },
@@ -84,6 +96,7 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
     cacheTime?: number;
     maxRetries?: number;
     onTaskReady?: (task: { abort(): void }) => void;
+    onResponse?: (info: ResponseInfo) => void;
     transformRequest?: (context: { data?: Data }) => { data?: Data };
     transformResponse?: (body: unknown, context: TransformResponseContext) => Promise<Record<string, unknown>>;
     shouldRetry?: (body: unknown, context: TransformResponseContext) => boolean | Promise<boolean>;
@@ -124,6 +137,63 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
     return { showLoading, hideLoading, bodies, abort };
   }
 
+  it('未开日志或转换时也能观察 HTTP 和业务失败，回调异常不改变拒绝值', async () => {
+    setup();
+    const responses: UniResponseInfo[] = [];
+    await expect(send({
+      ...base,
+      onResponse(info) {
+        responses.push(info);
+        throw new Error('observer failed');
+      },
+    })).rejects.toEqual({ code: 42 });
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({
+      statusCode: 409, header: { 'x-response-id': 'abc' }, data: { code: 42 },
+    });
+    if (platform === 'uni')
+      expect(vi.mocked(uni.request).mock.calls[0][0]).not.toHaveProperty('onResponse');
+  });
+
+  it('最终响应在字段提取前交付，异步回调拒绝不影响成功结果', async () => {
+    setup();
+    const order: string[] = [];
+    const onResponse = vi.fn(async () => {
+      order.push('observed');
+      throw new Error('observer rejected');
+    });
+    const result = await send({
+      ...base,
+      onResponse,
+      async transformResponse() {
+        return {
+          code: 0,
+          get data() {
+            order.push('extracted');
+            return 7;
+          },
+        };
+      },
+    });
+    expect(result).toBe(7);
+    expect(order).toEqual(['observed', 'extracted']);
+    expect(onResponse).toHaveBeenCalledOnce();
+  });
+
+  it('网络失败没有 HTTP 响应', async () => {
+    setup();
+    const onResponse = vi.fn();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')));
+    vi.stubGlobal('uni', {
+      request(options: UniApp.RequestOptions) {
+        queueMicrotask(() => options.fail?.({ errMsg: 'request:fail' }));
+        return { abort() {} };
+      },
+    });
+    await expect(send({ ...base, onResponse })).rejects.toBeDefined();
+    expect(onResponse).not.toHaveBeenCalled();
+  });
+
   it('关闭日志时仍传入响应头，默认不调用重试判断', async () => {
     setup();
     const shouldRetry = vi.fn(() => true);
@@ -145,6 +215,7 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
     const log = vi.fn();
     const { showLoading, hideLoading, bodies } = setup(log);
     const onTaskReady = vi.fn();
+    const onResponse = vi.fn();
     const data = { nested: { value: 0 } };
     const shouldRetry = vi.fn(async (res: unknown, ctx: TransformResponseContext) => {
       expect(res).toEqual({ code: 7, data: 1 });
@@ -152,7 +223,7 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
       return true;
     });
     const config = {
-      ...base, data, showLoading: true, onTaskReady, maxRetries: 1, shouldRetry, cacheTime: 10000,
+      ...base, data, showLoading: true, onTaskReady, onResponse, maxRetries: 1, shouldRetry, cacheTime: 10000,
       transformRequest({ data: input }: { data?: typeof data }) {
         input!.nested.value++;
         return { data: input };
@@ -162,12 +233,17 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
       },
     };
     await expect(send(config)).resolves.toBe(2);
+    expect(onResponse).toHaveBeenCalledOnce();
+    expect(onResponse.mock.calls[0][0]).toMatchObject({
+      statusCode: 409, header: { 'x-response-id': 'abc' }, data: { code: 0, data: 2 },
+    });
     expect(data.nested.value).toBe(0);
     expect(bodies).toEqual([{ nested: { value: 1 } }, { nested: { value: 1 } }]);
     for (const effect of [shouldRetry, onTaskReady, showLoading, hideLoading, log])
       expect(effect).toHaveBeenCalledOnce();
     expect(log.mock.calls[0][1]).toMatchObject({ attemptCount: 2, success: true, data });
     await expect(send(config)).resolves.toBe(2);
+    expect(onResponse).toHaveBeenCalledOnce();
     expect(bodies).toHaveLength(2);
     expect(shouldRetry).toHaveBeenCalledOnce();
   });
@@ -185,8 +261,13 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
     const { bodies } = setup(log);
     const error = new Error(hook);
     const fail = async () => { throw error; };
-    const result = send({ ...base, maxRetries: 1, shouldRetry: () => true, [hook]: fail });
+    const onResponse = vi.fn();
+    const result = send({ ...base, onResponse, maxRetries: 1, shouldRetry: () => true, [hook]: fail });
     await expect(result).rejects.toBe(error);
+    expect(onResponse).toHaveBeenCalledOnce();
+    expect(onResponse.mock.calls[0][0]).toMatchObject({
+      statusCode: 409, data: hook === 'transformResponse' ? undefined : { code: 42 },
+    });
     expect(bodies).toHaveLength(1);
     expect(log.mock.calls[0][1].failureCode).toBe(
       hook === 'shouldRetry' ? 'response_retry_failed' : 'response_transform_failed',
@@ -197,12 +278,14 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
     const { bodies, abort } = setup(undefined, true);
     let task!: { abort(): void };
     const onTaskReady = vi.fn((value: typeof task) => { task = value; });
-    const result = send({ ...base, maxRetries: 1, shouldRetry: () => true, onTaskReady });
+    const onResponse = vi.fn();
+    const result = send({ ...base, maxRetries: 1, shouldRetry: () => true, onTaskReady, onResponse });
     await vi.waitFor(() => expect(bodies).toHaveLength(2));
     task.abort();
     await expect(result).rejects.toBeDefined();
     expect(abort).toHaveBeenCalledOnce();
     expect(onTaskReady).toHaveBeenCalledOnce();
+    expect(onResponse).not.toHaveBeenCalled();
   });
 
   it('等待重试判断期间取消，迟到的 true 不会重发', async () => {
@@ -210,8 +293,9 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
     const { bodies, hideLoading } = setup(log);
     let task!: { abort(): void };
     let release!: (value: boolean) => void;
+    const onResponse = vi.fn();
     const result = send({
-      ...base, showLoading: true, maxRetries: 1,
+      ...base, showLoading: true, maxRetries: 1, onResponse,
       onTaskReady(value) { task = value; },
       shouldRetry: () => new Promise<boolean>((resolve) => { release = resolve; }),
     });
@@ -222,6 +306,7 @@ describe.each(['web', 'uni'] as const)('%s 普通请求异步转换与重试', (
     await Promise.resolve();
     expect(bodies).toHaveLength(1);
     expect(hideLoading).toHaveBeenCalledOnce();
+    expect(onResponse).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledOnce();
     expect(log.mock.calls[0][1].failureCode).toBe('aborted');
   });

@@ -1,6 +1,6 @@
 import { isPlainObject } from 'es-toolkit';
 import { startTimer, type Timer } from '../../ts/time';
-import { createRequestAttempts } from '../../shared/network/requestRetry';
+import { createRequestAttempts, notifyResponse } from '../../shared/network/requestRetry';
 import { createRequestCache, type CacheKeyData } from '../../shared/network/requestCache';
 import { createLogSnapshot } from '../../shared/network/logSnapshot';
 import { resolveArrayBufferResponse } from '../../shared/network/arrayBufferResponse';
@@ -283,6 +283,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
       getCacheKey,
       transformRequest,
       transformResponse,
+      onResponse,
       shouldRetry,
       maxRetries,
       onTaskReady,
@@ -633,7 +634,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           httpTimer?.end();
           clearTimeout(streamTimeoutId);
           httpStatus = xhr.statusCode;
-          if (captureLog || enableChunked || isArrayBuffer || transformResponse || shouldRetry)
+          if (captureLog || enableChunked || isArrayBuffer || transformResponse || onResponse || shouldRetry)
             responseHeader = { ...responseHeader, ...xhr.header };
           if (enableChunked && rejectedStream()) {
             // 分块请求结束时，宿主可能仅返回空缓冲区占位，正文仍需使用已收集的分块。
@@ -682,18 +683,25 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           let failureCode: RequestFailureCode = 'response_transform_failed';
           try {
             const context = attempts.context(responseHeader, xhr.statusCode);
-            res = transformResponse ? await transformResponse(xhr.data, context) : xhr.data;
-            if (finalized) return;
-            if (context.canRetry && shouldRetry) {
-              failureCode = 'response_retry_failed';
-              const retry = await shouldRetry(res, context);
+            let dataForObserver: unknown;
+            let retry = false;
+            try {
+              res = transformResponse ? await transformResponse(xhr.data, context) : xhr.data;
               if (finalized) return;
-              if (retry === true) {
-                // 原生传输已结束，下一次从原始参数开始，沿用同一个任务和 Promise。
-                previousTimer = httpTimer;
-                executeAttempt().catch(prepareFailed);
-                return;
+              dataForObserver = res;
+              if (context.canRetry && shouldRetry) {
+                failureCode = 'response_retry_failed';
+                retry = (await shouldRetry(res, context)) === true;
               }
+            } finally {
+              if (!finalized && !retry) notifyResponse(onResponse, context, dataForObserver);
+            }
+            if (finalized) return;
+            if (retry) {
+              // 原生传输已结束，下一次从原始参数开始，沿用同一个任务和 Promise。
+              previousTimer = httpTimer;
+              executeAttempt().catch(prepareFailed);
+              return;
             }
             failureCode = 'response_result_failed';
             completeResponse(res);

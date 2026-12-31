@@ -1,6 +1,7 @@
 import { cloneDeep, isPlainObject } from 'es-toolkit';
 import { startTimer, type Timer } from '../../ts/time';
-import type { TransformResponseContext } from './response';
+import { runRequestEffect } from './requestLog';
+import type { ResponseInfo, TransformResponseContext } from './response';
 
 export function createResponseContext(
   header: Record<string, unknown> = {},
@@ -11,6 +12,15 @@ export function createResponseContext(
   const normalized: Record<string, unknown> = Object.create(null);
   for (const key of Object.keys(header)) normalized[key.toLowerCase()] = header[key];
   return Object.freeze({ header: normalized, statusCode, attempt, canRetry });
+}
+
+/** 不等待观察回调，也不让其异常覆盖原请求的结果。 */
+export function notifyResponse(
+  onResponse: ((response: ResponseInfo) => void) | undefined,
+  { statusCode, header }: TransformResponseContext,
+  data: unknown,
+) {
+  if (onResponse) runRequestEffect(() => onResponse({ statusCode, header, data }));
 }
 
 /** 仅在允许重发时保存原始请求，并为每次转换提供独立副本。 */

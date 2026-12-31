@@ -26,8 +26,19 @@ export type RequestResponseTransformer<Input = unknown, Output = Input> = {
   maxRetries?: number;
 };
 
+/** 普通 HTTP 请求的最终响应，独立于日志和业务字段提取。 */
+export type ResponseInfo = {
+  readonly statusCode: number;
+  /** 响应头名称统一为小写。 */
+  readonly header: Readonly<Record<string, unknown>>;
+  /** 转换后的完整正文，尚未按 resKey 提取。无法完成转换时为 undefined。 */
+  readonly data: unknown;
+};
+
 /** 保留动态开关和二次封装的类型兼容性。SSE 重连由 reconnect 独立控制。 */
 export type RequestResponseOptions<Input> = RequestResponseTransformer<Input> & {
+  /** 只观察最终 HTTP 响应。缓存命中、取消、网络失败及 SSE 不触发。 */
+  onResponse?: (response: ResponseInfo) => void;
   enableChunked?: boolean;
 };
 

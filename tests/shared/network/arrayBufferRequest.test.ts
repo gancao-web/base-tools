@@ -81,8 +81,10 @@ describe.each(['web', 'uni'] as const)('%s arraybuffer 响应', (platform) => {
 
   it('直接返回正常文件，日志保留二进制摘要且不伪造业务码', async () => {
     let endReads = 0;
+    const onResponse = vi.fn();
     await expect(
       send({
+        onResponse,
         logExtra: {
           get endContext() {
             endReads++;
@@ -91,6 +93,8 @@ describe.each(['web', 'uni'] as const)('%s arraybuffer 响应', (platform) => {
         },
       }),
     ).resolves.toEqual(body);
+    expect(onResponse).toHaveBeenCalledOnce();
+    expect(onResponse.mock.calls[0][0]).toMatchObject({ statusCode: 200, data: body });
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0][1]).toMatchObject({
       success: true,
