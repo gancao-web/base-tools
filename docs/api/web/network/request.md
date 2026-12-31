@@ -136,6 +136,7 @@ chatTask?.abort();
 | responseType | `'text' \| 'arraybuffer' \| 'json'` | 否 | `'json'` | 普通请求的响应类型，开启流式请求时忽略 |
 | transformRequest | `(ctx: { url: string; method: RequestMethod; header: Record<string, string>; data?: D }) => Partial<{ url: string; header: Record<string, string>; data?: D }> \| Promise<...>` | 否 | - | 请求前的数据转换, 可用于加密 `header`、`data` 或重写 `url` |
 | transformResponse | `(response, context) => data` | 否 | - | 普通请求可异步转换响应 |
+| onResponse | `(response: ResponseInfo) => void` | 否 | - | 读取最终 HTTP 状态码、响应头和完整正文 |
 | shouldRetry | `(response, context) => boolean \| Promise<boolean>` | 否 | - | 根据转换后的完整响应判断是否重试 |
 | maxRetries | `number` | 否 | `0` | 首次发送之外允许的重试次数，须为非负安全整数 |
 | onTaskReady | `(task: RequestTask) => void` | 否 | - | 普通和流式请求使用同一任务类型，可用于取消或提前结束流式请求 |
@@ -178,6 +179,24 @@ request({
 `ReadableStream` 请求体只能消费一次。需要重试时，请在 `transformRequest` 中为每次发送创建新的流，避免直接复用同一个流。
 
 上传和 SSE 错误正文沿用同步转换。SSE 重连仍由 `reconnect` 配置控制。
+
+### 读取最终 HTTP 响应
+
+普通请求结束重试后，工具库在判断业务状态和提取 `resKey` 前调用一次 `onResponse`。HTTP 错误和业务失败也会触发。缓存命中、取消、网络失败和 SSE 不触发。
+
+```ts
+const result = await request({
+  ...config,
+  onResponse({ statusCode, header, data }) {
+    // 响应头名称统一为小写，data 是按 resKey 提取前的完整正文。
+    recordResponse(statusCode, header['x-request-id'], data);
+  },
+});
+```
+
+配置了 `transformResponse` 时，`data` 是转换结果。转换失败或因非 JSON 的 HTTP 错误跳过转换时，`data` 为 `undefined`，仍可读取状态码和响应头。正文与后续业务处理共享，请勿修改。
+
+工具库不等待回调返回的 Promise。回调返回值和异常都不改变请求结果，调用方仍需处理请求本身的失败。
 
 ### 缓存说明
 

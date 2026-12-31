@@ -13,6 +13,7 @@ type Options = {
   method?: 'GET' | 'POST';
   data?: Record<string, unknown>;
   onTaskReady?: (task: RequestTask) => void;
+  onResponse?: () => void;
   onMessage?: (message: SSEMessage) => void;
   timeout?: number;
   logExtra?: Record<string, unknown>;
@@ -92,6 +93,15 @@ afterEach(() => {
 });
 
 describe.each<Platform>(['web', 'uni-h5', 'native'])('%s SSE 终态', (platform) => {
+  it('SSE 消息只通过 onMessage 交付', async () => {
+    const { run } = setup(platform, 'data: ok\n\n');
+    const onResponse = vi.fn();
+    const onMessage = vi.fn();
+    await run({ onResponse, onMessage });
+    expect(onMessage).toHaveBeenCalled();
+    expect(onResponse).not.toHaveBeenCalled();
+  });
+
   it('日志允许覆盖 url/header，但不允许覆盖实际 method 或公共结果', async () => {
     const { run, log, fetchMock } = setup(platform, 'data: ok\n\n');
     await run({

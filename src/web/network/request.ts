@@ -1,5 +1,5 @@
 import { isPlainObject } from 'es-toolkit';
-import { createRequestAttempts } from '../../shared/network/requestRetry';
+import { createRequestAttempts, notifyResponse } from '../../shared/network/requestRetry';
 import { createRequestCache, type CacheKeyData } from '../../shared/network/requestCache';
 import { createLogSnapshot } from '../../shared/network/logSnapshot';
 import { resolveArrayBufferResponse } from '../../shared/network/arrayBufferResponse';
@@ -322,6 +322,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
     getCacheKey,
     transformRequest,
     transformResponse,
+    onResponse,
     shouldRetry,
     maxRetries,
     responseType = 'json',
@@ -565,6 +566,7 @@ export function request<T = unknown, D extends RequestData = RequestData>(
           enableChunked ||
           responseType === 'arraybuffer' ||
           transformResponse ||
+          onResponse ||
           shouldRetry
         ) {
           responseHeader = {};
@@ -617,20 +619,27 @@ export function request<T = unknown, D extends RequestData = RequestData>(
         hasResponseBody = true;
         const context = attempts.context(responseHeader, response.status);
         const checkRetry = context.canRetry && shouldRetry;
-        // 旧调用不转换非 JSON 的 HTTP 错误。启用重试时才让钩子读取这类正文。
-        if (!httpError || checkRetry) {
-          failureStage = 'response';
-          failureCode = 'response_transform_failed';
-          const res = transformResponse ? await transformResponse(resData, context) : resData;
-          if (logged) return;
-          responseBody = res;
-          if (checkRetry) {
-            failureCode = 'response_retry_failed';
-            const retry = await checkRetry(res, context);
+        // 非 JSON 的 HTTP 错误仅在还有重试机会时转换。未完成转换时不交付原始正文。
+        let dataForObserver: unknown = transformResponse ? undefined : resData;
+        let retry = false;
+        try {
+          if (!httpError || checkRetry) {
+            failureStage = 'response';
+            failureCode = 'response_transform_failed';
+            const res = transformResponse ? await transformResponse(resData, context) : resData;
             if (logged) return;
-            if (retry === true) return true;
+            responseBody = res;
+            dataForObserver = res;
+            if (checkRetry) {
+              failureCode = 'response_retry_failed';
+              retry = (await checkRetry(res, context)) === true;
+            }
           }
+        } finally {
+          if (!logged && !retry) notifyResponse(onResponse, context, dataForObserver);
         }
+        if (logged) return;
+        if (retry) return true;
         if (httpError) {
           responseBody = resData;
           failureStage = 'http';
